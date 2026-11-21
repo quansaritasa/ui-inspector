@@ -1,4 +1,4 @@
-/*! ui-inspector v0.19.8 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
+/*! ui-inspector v0.19.9 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
  * https://github.com/quansaritasa/ui-inspector  (MIT)
  * Built from src/ by build.js — edit the sources, not this file. */
 (function (global) {
@@ -3146,6 +3146,56 @@ function uiiFormatDetails(info) {
   return L.join('\n');
 }
 
+/* ================= match the last pick =================
+   Shift+click several elements, then copy a prompt: make the earlier ones
+   look like the last. Only the props that differ are listed. */
+
+const UII_MATCH_PROPS = [
+  'color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight',
+  'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'text-decoration-line',
+  'padding', 'border-width', 'border-style', 'border-color', 'border-radius', 'box-shadow', 'opacity',
+];
+
+// "[a], [b] and [c]" — the pick list as one phrase.
+const uiiJoinList = (ids) => (ids.length < 2 ? ids[0] : ids.slice(0, -1).join(', ') + ' and ' + ids[ids.length - 1]);
+
+const uiiMatchRead = (el) => {
+  const cs = getComputedStyle(el);
+  return UII_MATCH_PROPS.map((p) => cs.getPropertyValue(p).replace(/rgba?\([^)]*\)/g, uiiToHex));
+};
+
+// infos: the pick list, the last one the style source.
+function uiiMatchPrompt(infos) {
+  const src = infos[infos.length - 1], targets = infos.slice(0, -1);
+  const want = uiiMatchRead(src.el);
+  const diffs = targets.map((t) => {
+    const have = uiiMatchRead(t.el);
+    return UII_MATCH_PROPS.filter((_, i) => have[i] !== want[i]);
+  });
+  const head = 'Make ' + uiiJoinList(targets.map(uiiFormatForAI)) + ' match the styling of ' + uiiFormatForAI(src) + '.';
+  const used = UII_MATCH_PROPS.filter((p) => diffs.some((d) => d.includes(p)));
+  if (!used.length) return head + '\nThey already match on every visual property checked.';
+  const decls = used.map((p) => '  ' + p + ': ' + want[UII_MATCH_PROPS.indexOf(p)] + ';');
+  const per = targets.map((t, i) => '  ' + (t.name || t.tag) + ' → ' + (diffs[i].join(', ') || 'already matches'));
+  return head + '\nApply to each target:\n' + decls.join('\n') + '\nCurrently differs:\n' + per.join('\n');
+}
+
+// btn: shows the "Copied" feedback; the C-style key passes none.
+function uiiCopyMatch(btn) {
+  const S = uiiState;
+  if (S.picks.length < 2) { uiiFlash('Shift+click 2+ elements — the last one is the style'); return; }
+  Promise.all(S.picks.map((p) => p.ready)).then((infos) => uiiCopy(uiiMatchPrompt(infos), btn));
+}
+
+// Spread into the Identity header; nothing until two elements are picked.
+function uiiMatchBtn() {
+  if (uiiState.picks.length < 2) return [];
+  const b = uiiEl('button', 'mini', '🎯 Match last', 'match-last');
+  b.title = 'Prompt: make the earlier picks match the last pick\'s styling (props that differ)';
+  b.addEventListener('click', () => uiiCopyMatch(b));
+  return [b];
+}
+
 /* ================= stylesheet lookups =================
    Two things the computed style cannot tell you: which --custom-property a
    color came from, and which selectors put it there. Both are recovered by
@@ -4120,7 +4170,7 @@ function uiiPickFrom(e) {
   // Copy ID line in one go. It waits for the script scan so the line names
   // the script files, as the button would.
   // (Ctrl+click on macOS arrives as contextmenu, which also lands here.)
-  if (e.metaKey || e.ctrlKey || uiiState.autoCopy) ready.then((info) => uiiCopy(uiiFormatForAI(info)));
+  if (e.metaKey || e.ctrlKey || uiiState.autoCopy) ready.then((info) => uiiCopyId(info));
 }
 
 // Every pin (click, arrow walk, tree row, the shortcut) makes el pick 1 and
@@ -4161,8 +4211,15 @@ function uiiCopyPicks(btn, seq) {
   Promise.all(S.picks.map((p) => p.ready)).then((infos) => {
     if (seq !== undefined && seq !== S.pickSeq) return;
     const ids = infos.map(uiiFormatForAI);
-    uiiCopy(ids.length < 2 ? ids[0] : ids.slice(0, -1).join(', ') + ' and ' + ids[ids.length - 1], btn);
+    uiiCopy(uiiJoinList(ids), btn);
   });
+}
+
+// Copy ID: the whole pick list when several are picked, else the pinned one.
+// Shared by the button and the C key. btn: shows the "Copied" feedback.
+function uiiCopyId(info, btn) {
+  if (uiiState.picks.length > 1) uiiCopyPicks(btn);
+  else uiiCopy(uiiFormatForAI(info), btn);
 }
 
 const UII_EVENTS = [
@@ -5088,36 +5145,6 @@ function uiiNumField(info, label, props, opt) {
   return fld;
 }
 
-// An inherited text size: the ancestor whose rule sizes it by a variable factor
-// gets its own line under the field, editable. The box above stays what this
-// element draws (px, em…, written on the element itself); a factor typed here
-// lands on the ancestor; the box keeps its value and the title shows the px. Anything that is not a variable
-// factor is refused, since a px value could not go back into the css.
-function uiiAncestorLine(fld, c) {
-  const { info, props, opt } = c, prop = props[0];
-  const ow = c.fx || opt.own ? null : uiiVarOwner(c.target, prop);
-  if (!ow) return;
-  const fx = uiiFormula(ow, prop), d = uiiRuleDecl(ow, prop);
-  if (!fx || !d) return;
-  const now = () => { const e = uiiEditsFor(ow, false); return e && prop in e.props ? e.props[prop] : uiiVarCalc(fx.name, fx.k); };
-  const line = uiiEl('div', 'fml');
-  const inp = uiiEl('input', 'fmi');
-  inp.spellcheck = false;
-  inp.title = 'Inherited from ' + d.file + ' ' + d.selector + ': an edit changes that rule for everything under it';
-  inp.value = now();
-  line.append('↑ ' + prop + ': ', inp);
-  fld.f.appendChild(line);
-  c.anc = true; // the title always spells out the px on screen
-  c.pxNote();
-  inp.addEventListener('change', () => {
-    const v = inp.value.trim();
-    if (!uiiParseVarFactor(v)) { inp.value = now(); return; }
-    uiiSetOwn(ow, prop, v);
-    c.pxNote(); // the box keeps what it says; only the title follows the screen
-  });
-  uiiEnterKeeps(inp);
-}
-
 // ▲▼ pair: click steps once, holding repeats after 400ms.
 function uiiStepper(bump) {
   const st = uiiEl('span', 'st');
@@ -5173,6 +5200,49 @@ function uiiScrub(handle, read, apply) {
     window.addEventListener('blur', up); // a mouseup outside the window never arrives
     e.preventDefault();
   });
+}
+
+/* ================= live editing: inherited text size =================
+   The ↑ line under a number field. */
+
+// An inherited text size: the ancestor whose rule sizes it by a variable factor
+// gets its own line under the field, editable. The box above stays what this
+// element draws (px, em…, written on the element itself); a factor typed here
+// lands on the ancestor; the box keeps its value and the title shows the px. Anything that is not a variable
+// factor is refused, since a px value could not go back into the css.
+// The line shows only while that formula sizes the element: once the box
+// writes a value on the element itself, the ancestor no longer affects it.
+function uiiAncestorLine(fld, c) {
+  const { info, props, opt } = c, prop = props[0];
+  const ow = c.fx || opt.own ? null : uiiVarOwner(c.target, prop);
+  if (!ow) return;
+  const fx = uiiFormula(ow, prop), d = uiiRuleDecl(ow, prop);
+  if (!fx || !d) return;
+  const now = () => { const e = uiiEditsFor(ow, false); return e && prop in e.props ? e.props[prop] : uiiVarCalc(fx.name, fx.k); };
+  const line = uiiEl('div', 'fml');
+  const inp = uiiEl('input', 'fmi');
+  inp.spellcheck = false;
+  inp.title = 'Inherited from ' + d.file + ' ' + d.selector + ': an edit changes that rule for everything under it';
+  inp.value = now();
+  line.append('↑ ' + prop + ': ', inp);
+  fld.f.appendChild(line);
+  // The title spells out the px on screen while the formula is what sizes it.
+  const sync = () => {
+    const e = uiiEditsFor(uiiWriteEl(info, prop), false);
+    line.hidden = !!(e && prop in e.props);
+    c.anc = !line.hidden;
+  };
+  const px = c.pxNote, set = fld.set;
+  c.pxNote = () => { sync(); px(); };
+  fld.set = (v) => { set(v); c.pxNote(); };
+  c.pxNote();
+  inp.addEventListener('change', () => {
+    const v = inp.value.trim();
+    if (!uiiParseVarFactor(v)) { inp.value = now(); return; }
+    uiiSetOwn(ow, prop, v);
+    c.pxNote(); // the box keeps what it says; only the title follows the screen
+  });
+  uiiEnterKeeps(inp);
 }
 
 /* ================= live editing: own value vs what the text shows =================
@@ -6919,8 +6989,8 @@ function uiiRenderPanel(info) {
   const idHead = uiiEl('div', 'sec', 'Identity ', 'section-identity');
   const copyAI = uiiEl('button', 'mini', '📋 Copy ID', 'copy-id');
   copyAI.title = 'One line: name, selector, element, stylesheet rules (the whole pick list when several)';
-  copyAI.addEventListener('click', () => (uiiState.picks.length > 1 ? uiiCopyPicks(copyAI) : uiiCopy(uiiFormatForAI(info), copyAI)));
-  idHead.append(uiiCheck('autoCopy', ' Auto copy', 'Copy the ID line on every click, no Cmd/Ctrl needed', uiiAutoCopySave), copyAI);
+  copyAI.addEventListener('click', () => uiiCopyId(info, copyAI));
+  idHead.append(uiiCheck('autoCopy', ' Auto copy', 'Copy the ID line on every click, no Cmd/Ctrl needed', uiiAutoCopySave), copyAI, ...uiiMatchBtn());
   b.appendChild(idHead);
   b.appendChild(uiiRow('Selector', info.path));
   if (info.id) b.appendChild(uiiRow('id', info.id));
@@ -7091,8 +7161,9 @@ function uiiOnKey(e) {
   // variables, T the DOM tree, I the color picker.
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k === 'c' && S.info) uiiKeyAction(e, () => uiiCopy(uiiFormatForAI(S.info)));
+  if (k === 'c' && S.info) uiiKeyAction(e, () => uiiCopyId(S.info));
   else if (k === 'a') uiiKeyAction(e, uiiCopyChanges);
+  else if (k === 'm') uiiKeyAction(e, uiiCopyMatch);
   else if (k === 'v') uiiKeyAction(e, uiiPeek);
   else if (k === 'p') uiiKeyAction(e, uiiToggleVars);
   else if (k === 't') uiiKeyAction(e, uiiToggleTree);
@@ -7113,6 +7184,7 @@ const UII_HINTS = [
   ['color-picker', 'I', 'color picker'],
   ['copy-id', 'C', 'copy ID'],
   ['copy-for-ai', 'A', 'copy all changes'],
+  ['match-last', 'M', 'match last pick'],
 ];
 
 function uiiHintsSoon() {

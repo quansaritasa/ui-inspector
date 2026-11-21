@@ -109,7 +109,7 @@ function uiiPickFrom(e) {
   // Copy ID line in one go. It waits for the script scan so the line names
   // the script files, as the button would.
   // (Ctrl+click on macOS arrives as contextmenu, which also lands here.)
-  if (e.metaKey || e.ctrlKey || uiiState.autoCopy) ready.then((info) => uiiCopy(uiiFormatForAI(info)));
+  if (e.metaKey || e.ctrlKey || uiiState.autoCopy) ready.then((info) => uiiCopyId(info));
 }
 
 // Every pin (click, arrow walk, tree row, the shortcut) makes el pick 1 and
@@ -150,8 +150,15 @@ function uiiCopyPicks(btn, seq) {
   Promise.all(S.picks.map((p) => p.ready)).then((infos) => {
     if (seq !== undefined && seq !== S.pickSeq) return;
     const ids = infos.map(uiiFormatForAI);
-    uiiCopy(ids.length < 2 ? ids[0] : ids.slice(0, -1).join(', ') + ' and ' + ids[ids.length - 1], btn);
+    uiiCopy(uiiJoinList(ids), btn);
   });
+}
+
+// Copy ID: the whole pick list when several are picked, else the pinned one.
+// Shared by the button and the C key. btn: shows the "Copied" feedback.
+function uiiCopyId(info, btn) {
+  if (uiiState.picks.length > 1) uiiCopyPicks(btn);
+  else uiiCopy(uiiFormatForAI(info), btn);
 }
 
 const UII_EVENTS = [
