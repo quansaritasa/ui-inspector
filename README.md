@@ -14,9 +14,9 @@ version and copy the file into your app:
 
 ```sh
 # npm, straight from GitHub; copy node_modules/ui-inspector/dist/ui-inspector.js
-npm i github:quansaritasa/ui-inspector#v0.19.12
+npm i github:quansaritasa/ui-inspector#v0.19.13
 # or one file, no npm
-curl -fsSL https://raw.githubusercontent.com/quansaritasa/ui-inspector/v0.19.12/dist/ui-inspector.js -o vendor/ui-inspector.js
+curl -fsSL https://raw.githubusercontent.com/quansaritasa/ui-inspector/v0.19.13/dist/ui-inspector.js -o vendor/ui-inspector.js
 ```
 
 Then load it with one script tag:
