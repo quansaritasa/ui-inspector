@@ -1,15 +1,41 @@
 /* ================= value formatting =================
    Color normalisation and the "Copy for AI" text block. */
 
-// "rgb(31, 41, 55)" / "rgba(31,41,55,0.5)" -> "#1f2937" / "#1f293780".
+// Convert modern CSS Color 4 strings (oklch, display-p3, hsl, etc.) via a 1×1 canvas.
+function uiiCanvasToHex(v) {
+  if (typeof document === 'undefined') return v;
+  const S = uiiState;
+  if (!S.colorCtx) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 1;
+    S.colorCtx = cv.getContext && cv.getContext('2d', { willReadFrequently: true });
+  }
+  const ctx = S.colorCtx;
+  if (!ctx) return v;
+  ctx.clearRect(0, 0, 1, 1);
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+  if (a === 0) return 'transparent';
+  const h = (n) => n.toString(16).padStart(2, '0');
+  return '#' + h(r) + h(g) + h(b) + (a < 255 ? h(a) : '');
+}
+
+// "rgb(31, 41, 55)" / "rgba(31,41,55,0.5)" / "oklch(...)" -> "#1f2937" / "#1f293780".
 // Anything else (gradients, "transparent") is returned untouched.
 function uiiToHex(v) {
+  const s = String(v || '').trim();
   // Chrome writes some computed colors as color(srgb 0.94 0.95 0.96 / 0.55): channels 0..1.
-  const c = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(String(v || '').trim());
-  if (c) v = 'rgba(' + [c[1], c[2], c[3]].map((n) => Math.round(n * 255)).join(',') + (c[4] !== undefined ? ',' + c[4] : '') + ')';
-  const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(String(v || '').trim());
-  if (!m) return v;
-  const h = (n) => Math.round(Number(n)).toString(16).padStart(2, '0');
+  let norm = s;
+  const c = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(s);
+  if (c) norm = 'rgba(' + [c[1], c[2], c[3]].map((n) => Math.round(n * 255)).join(',') + (c[4] !== undefined ? ',' + c[4] : '') + ')';
+  const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(norm);
+  if (!m) {
+    if (/^(?:hsla?|hwb|lab|lch|oklab|oklch|color)\(/i.test(s)) return uiiCanvasToHex(s);
+    return v;
+  }
+  const h = (n) => Math.max(0, Math.min(255, Math.round(Number(n)))).toString(16).padStart(2, '0');
   let out = '#' + h(m[1]) + h(m[2]) + h(m[3]);
   if (m[4] !== undefined) {
     let a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
@@ -20,7 +46,8 @@ function uiiToHex(v) {
 }
 
 function uiiIsTransparent(v) {
-  return !v || v === 'transparent' || /^(?:rgba?|color)\([^)]*[,/]\s*0\s*\)$/.test(v);
+  return !v || v === 'transparent'
+    || /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*[,/]\s*0(?:\.0+)?%?\s*\)$/i.test(String(v).trim());
 }
 
 // "Inter, -apple-system, system-ui" -> "Inter (+2 fallbacks)"
@@ -171,7 +198,7 @@ function uiiFormatDetails(info) {
   if (edits) L.push('Live edits to apply: ' + edits);
   if (info.rules.length) {
     L.push('Matched CSS rules:');
-    for (const r of info.rules) L.push('  ' + r.file + ' → ' + r.selector);
+    for (const r of info.rules.slice(-30)) L.push('  ' + r.file + ' → ' + r.selector);
   }
   return L.join('\n');
 }

@@ -13,6 +13,12 @@ function uiiKind(el) {
   return 'block';
 }
 
+// Classes of HTML and SVG elements alike (SVG's className is SVGAnimatedString).
+function uiiClasses(el) {
+  if (el.classList && el.classList.length) return [...el.classList];
+  return typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+}
+
 // Human name, most intentional source first. nameAttr (data-ui by default) is
 // the app's own label; the rest are fallbacks that usually exist anyway.
 function uiiName(el) {
@@ -27,8 +33,8 @@ function uiiName(el) {
   if (pick) return pick.trim();
   const text = uiiShort(el.innerText || el.textContent, 30);
   if (text) return text;
-  return el.tagName.toLowerCase() + (el.className && typeof el.className === 'string'
-    ? '.' + el.className.trim().split(/\s+/).join('.') : '');
+  const cls = uiiClasses(el);
+  return el.tagName.toLowerCase() + (cls.length ? '.' + cls.join('.') : '');
 }
 
 // One CSS segment for el: prefer #id, else tag.class, plus :nth-of-type when
@@ -36,7 +42,7 @@ function uiiName(el) {
 function uiiSegment(el) {
   if (el.id) return '#' + CSS.escape(el.id);
   const tag = el.tagName.toLowerCase();
-  const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+  const cls = uiiClasses(el);
   if (cls.length) return tag + '.' + cls.slice(0, 2).map((c) => CSS.escape(c)).join('.');
   const p = el.parentElement;
   if (!p) return tag;
@@ -55,11 +61,12 @@ function uiiAnchor(el) {
   while (n && n !== document.body) {
     const named = attr && n.getAttribute(attr);
     if (n.id || named) {
-      const cls = typeof n.className === 'string' && n.className.trim();
+      const cls = uiiClasses(n).length;
       // A named ancestor with no class and no id has no segment worth
       // printing — uiiSegment() would answer "div:nth-of-type(2)" — so the
       // attribute itself is written, which is at least the string to grep.
-      const seg = n.id || cls ? uiiSegment(n) : '[' + attr + '="' + named + '"]';
+      const esc = named ? named.replace(/\\/g, '\\\\').replace(/"/g, '\\"') : '';
+      const seg = n.id || cls ? uiiSegment(n) : '[' + attr + '="' + esc + '"]';
       return { seg, up };
     }
     n = n.parentElement;
@@ -82,8 +89,7 @@ function uiiAnchor(el) {
 // grep for. The "…" is the marker uiiFormatChanges() already writes.
 // ".a.b" from the element's first two classes, or ''.
 function uiiClassSel(el) {
-  const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
-  return cls.slice(0, 2).map((c) => '.' + CSS.escape(c)).join('');
+  return uiiClasses(el).slice(0, 2).map((c) => '.' + CSS.escape(c)).join('');
 }
 
 // Selector for a rule the AI must create: the classes when there are any —
@@ -117,10 +123,11 @@ function uiiEffectiveBg(el) {
 // The :hover / :active rules that paint a background, read once per collect.
 function uiiHoverBgDecls(all) {
   const out = [];
-  for (const { rule } of all) {
-    if (!/:(hover|active)/.test(rule.selectorText)) continue;
+  for (const { rule, selectorText } of all) {
+    const sel = selectorText || rule.selectorText;
+    if (!/:(hover|active)/.test(sel)) continue;
     const m = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/.exec(rule.style.cssText);
-    if (m) out.push({ rule, value: m[1].replace(/\s*!important\s*$/, '').trim() });
+    if (m) out.push({ rule, selectorText: sel, value: m[1].replace(/\s*!important\s*$/, '').trim() });
   }
   return out;
 }
@@ -132,7 +139,7 @@ function uiiHoverBgDecls(all) {
 function uiiHoverBgRules(el, decls) {
   const out = [];
   for (const d of decls) {
-    for (const part of uiiSplitSelectors(d.rule.selectorText)) {
+    for (const part of uiiSplitSelectors(d.selectorText || d.rule.selectorText)) {
       const s = part.trim();
       if (!/:(hover|active)/.test(s) || /:not\(:(hover|active)/.test(s)) continue;
       let hit = false, now = false;
@@ -197,7 +204,7 @@ function uiiCollect(el) {
     kind: uiiKind(el),
     tag: el.tagName.toLowerCase(),
     id: el.id || '',
-    classes: typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [],
+    classes: uiiClasses(el),
     text: uiiShort(el.innerText || el.value || '', 60),
     path: uiiPath(el),
     src: uiiState.opts.srcAttr ? (el.getAttribute(uiiState.opts.srcAttr) || '') : '',
@@ -216,7 +223,7 @@ function uiiCollect(el) {
     border: uiiBorderSides(el).length ? uiiBorderText(el) : 'none',
     borderRadius: cs.borderRadius,
     display: cs.display,
-    rules: uiiMatchedRules(el, all).slice(-30),
+    rules: uiiMatchedRules(el, all),
     colorVars, // the palette the color fields offer (cssvars.js)
     all, // every stylesheet rule, reused for the text children's lookups
   };

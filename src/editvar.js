@@ -43,7 +43,47 @@ function uiiVarFactor(el, value, px) {
 
 // Values no real stylesheet uses, so a computed change proves the rule wins.
 const UII_PROBE = { color: 'rgb(1, 2, 3)', 'background-color': 'rgb(1, 2, 3)', 'font-family': 'uii-probe',
-  'font-weight': '137', 'text-align': 'justify', border: '7px dotted rgb(1, 2, 3)' };
+  'font-weight': '137', 'text-align': 'justify', border: '7px dotted rgb(1, 2, 3)',
+  opacity: '0.1234', 'z-index': '98765', 'box-shadow': '1px 1px 1px rgb(1, 2, 3)', 'text-shadow': '1px 1px 1px rgb(1, 2, 3)' };
+// Distinct keyword pairs for common non-length properties: whichever differs from `before`.
+const UII_PROBE_PAIR = {
+  display: ['inline', 'block'], position: ['relative', 'absolute'], visibility: ['hidden', 'visible'],
+  overflow: ['scroll', 'hidden'], 'overflow-x': ['scroll', 'hidden'], 'overflow-y': ['scroll', 'hidden'],
+  cursor: ['crosshair', 'wait'], 'text-align': ['right', 'center'], 'white-space': ['pre', 'nowrap'],
+  'text-transform': ['uppercase', 'lowercase'], 'font-style': ['italic', 'normal'],
+  'box-sizing': ['content-box', 'border-box'], 'pointer-events': ['none', 'auto'],
+  'flex-direction': ['column', 'row'], 'justify-content': ['flex-end', 'center'],
+  'align-items': ['flex-end', 'center'], 'text-decoration-line': ['underline', 'line-through'],
+};
+const UII_BORDER_STYLE_PROBES = ['dotted', 'dashed', 'double', 'groove', 'ridge', 'inset', 'outset', 'solid'];
+
+function uiiDeclPriority(style, prop) {
+  const p = style.getPropertyPriority(prop);
+  if (p) return p;
+  const sh = UII_COLOR_SHORTHAND[prop];
+  if (sh) {
+    const sp = style.getPropertyPriority(sh);
+    if (sp) return sp;
+    if (new RegExp('(?:^|;)\\s*' + sh + '\\s*:[^;]*!important', 'i').test(style.cssText)) return 'important';
+  }
+  return '';
+}
+
+function uiiPickProbe(prop, before) {
+  if (/(?:^|-)style$/.test(prop) && /^(?:border|outline)/.test(prop)) {
+    return UII_BORDER_STYLE_PROBES.find((v) => v !== before) || 'dotted';
+  }
+  const pair = UII_PROBE_PAIR[prop];
+  if (pair) return pair[0] === before ? pair[1] : pair[0];
+  if (prop in UII_PROBE) return UII_PROBE[prop];
+  if (/color$/.test(prop)) return 'rgb(1, 2, 3)';
+  if (typeof CSS !== 'undefined' && CSS.supports) {
+    if (CSS.supports(prop, '1234.5px')) return '1234.5px';
+    if (CSS.supports(prop, 'rgb(1, 2, 3)')) return 'rgb(1, 2, 3)';
+    return null;
+  }
+  return '1234.5px';
+}
 
 // {file, selector, value, style} of the matched rule that really sets `prop`
 // on `el`, or null when none does (the value is inherited). Sheet order is
@@ -53,6 +93,7 @@ const UII_PROBE = { color: 'rgb(1, 2, 3)', 'background-color': 'rgb(1, 2, 3)', '
 // Cached per selection.
 function uiiRuleDecl(el, prop) {
   const I = uiiState.info;
+  if (!I) return uiiFindDecl(el, prop);
   if (!I.declCache) I.declCache = new Map();
   let m = I.declCache.get(el);
   if (!m) I.declCache.set(el, (m = new Map()));
@@ -69,18 +110,12 @@ function uiiLastSeg(selector) {
 function uiiFindDecl(el, prop) {
   const rules = uiiRulesOf(el);
   const sets = rules.filter((r) => r.style && uiiDeclOrShort(r.style, prop));
-  // One matched rule sets it, unconditionally, with no `*` rule beside it
-  // (an `!important` reset could still beat it): nothing can override it,
-  // so it wins without the probe, which restyles the whole page. Not when
-  // the list may be cut (uiiCollect keeps the last 30): a dropped rule counts.
-  const sure = rules.length < 30 && sets.length === 1 && !sets[0].cond && uiiLastSeg(sets[0].selector) !== '*';
+  // One matched rule sets it unconditionally (and no `*` rule sets it either):
+  // nothing can override it, so it wins without probing the whole page.
+  const sure = sets.length === 1 && !sets[0].cond && uiiLastSeg(sets[0].selector) !== '*';
   // Candidates, last in sheet order first. A universal rule — the
   // `* { margin: 0 }` reset — is never an answer: uiiFindEditRule() refuses
-  // to edit one, so finding it is work thrown away. Probing it is also the
-  // most expensive probe there is: the sentinel lands on every element in
-  // the document, and reading the result back relayouts all of them
-  // (measured: 2 such probes = 82 of the 389 ms one panel render cost on a
-  // 5,000-element page).
+  // to edit one, so finding it is work thrown away.
   const cands = sets.filter((r) => uiiLastSeg(r.selector) !== '*').reverse();
   const out = (r) => ({ file: r.file.split('/').pop(), selector: r.selector, value: uiiDeclOrShort(r.style, prop), style: r.style });
   if (sure) return out(cands[0]);
@@ -92,24 +127,24 @@ function uiiFindDecl(el, prop) {
 }
 
 // Sentinel number i for `prop`, distinct per i; null where a property has too
-// few values to tell rules apart (text-align).
+// few values to tell rules apart (falls back to uiiWins).
 function uiiProbeVal(prop, i) {
-  if (prop === 'text-align') return null;
+  if (prop in UII_PROBE_PAIR) return null;
+  if (/(?:^|-)style$/.test(prop) && /^(?:border|outline)/.test(prop)) return UII_BORDER_STYLE_PROBES[i] || null;
   if (prop === 'font-weight') return String(137 + i);
   if (prop === 'font-family') return 'uii-probe-' + i;
+  if (prop === 'opacity') return (0.123 + i * 0.001).toFixed(4);
+  if (prop === 'z-index') return String(98765 + i);
+  if (prop === 'box-shadow' || prop === 'text-shadow') return i + 'px 1px 1px rgb(1, 2, 3)';
   if (prop === 'border') return '7px dotted rgb(1, 2, ' + (3 + i) + ')';
   if (/color$/.test(prop)) return 'rgb(1, 2, ' + (3 + i) + ')';
+  if (typeof CSS !== 'undefined' && CSS.supports && !CSS.supports(prop, '1234.5px')) return null;
   return (1234.5 + i) + 'px';
 }
 
 // uiiWins for every candidate in one go: each gets its own sentinel, the
 // element is read once, and the sentinel that shows names the winner — one
 // page restyle instead of one per rule (~110 ms each on 60,000 elements).
-// false when the value did not move at all: the winner is none of them (a
-// rule past the 30 kept, an `!important` `*`), which is what probing rule by
-// rule would also conclude, one restyle per rule later. null when it moved to
-// none of the sentinels (max-width clamping a width, say): the caller falls
-// back to probing rule by rule.
 function uiiProbeAll(el, prop, cands) {
   const s = uiiState.scratch;
   if (!s || cands.length > 200) return null;
@@ -121,14 +156,17 @@ function uiiProbeAll(el, prop, cands) {
   s.style.removeProperty(prop);
   if (new Set(want).size !== want.length) return null;
   const iv = el.style.getPropertyValue(prop), ip = el.style.getPropertyPriority(prop);
-  if (iv) el.style.removeProperty(prop);
-  const before = getComputedStyle(el).getPropertyValue(prop);
-  // Put back by whole cssText, for the reason uiiWins gives.
   const texts = cands.map((r) => r.style.cssText);
-  cands.forEach((r, i) => r.style.setProperty(prop, vals[i], r.style.getPropertyPriority(prop)));
-  const got = getComputedStyle(el).getPropertyValue(prop);
-  cands.forEach((r, i) => { r.style.cssText = texts[i]; });
-  if (iv) el.style.setProperty(prop, iv, ip);
+  let before, got;
+  try {
+    if (iv) el.style.removeProperty(prop);
+    before = getComputedStyle(el).getPropertyValue(prop);
+    cands.forEach((r, i) => r.style.setProperty(prop, vals[i], uiiDeclPriority(r.style, prop)));
+    got = getComputedStyle(el).getPropertyValue(prop);
+  } finally {
+    cands.forEach((r, i) => { r.style.cssText = texts[i]; });
+    if (iv) el.style.setProperty(prop, iv, ip);
+  }
   const i = want.indexOf(got);
   return i >= 0 ? cands[i] : got === before ? false : null;
 }
@@ -136,31 +174,31 @@ function uiiProbeAll(el, prop, cands) {
 // Would `prop` in this rule decide the element's value? Set a sentinel, see
 // if the computed value moves, put everything back (the element's own inline
 // value is lifted meanwhile, or it would always win).
-// The rule is put back by its whole cssText, never property by property: a
-// rule that paints through a shorthand ("background: color-mix(…)") reports
-// an empty background-color longhand, so removing the sentinel would take the
-// color out of the shorthand with it and leave the page quietly restyled by
-// a probe that was only meant to read.
 function uiiWins(el, prop, style) {
   const iv = el.style.getPropertyValue(prop), ip = el.style.getPropertyPriority(prop);
-  if (iv) el.style.removeProperty(prop);
-  const before = getComputedStyle(el).getPropertyValue(prop);
   const text = style.cssText;
-  style.setProperty(prop, UII_PROBE[prop] || '1234.5px', style.getPropertyPriority(prop));
-  const win = getComputedStyle(el).getPropertyValue(prop) !== before;
-  style.cssText = text;
-  if (iv) el.style.setProperty(prop, iv, ip);
-  return win;
+  try {
+    if (iv) el.style.removeProperty(prop);
+    const before = getComputedStyle(el).getPropertyValue(prop);
+    const probe = uiiPickProbe(prop, before);
+    if (probe !== null) {
+      style.setProperty(prop, probe, uiiDeclPriority(style, prop));
+    } else {
+      // Arbitrary non-length keyword property: temporarily removing it proves it wins.
+      style.removeProperty(prop);
+      if (UII_COLOR_SHORTHAND[prop]) style.removeProperty(UII_COLOR_SHORTHAND[prop]);
+    }
+    return getComputedStyle(el).getPropertyValue(prop) !== before;
+  } finally {
+    style.cssText = text;
+    if (iv) el.style.setProperty(prop, iv, ip);
+  }
 }
 
-// Where an edit lands, cached per selection. The rule that sets the value
-// today, unless it is broad — its last part is a bare tag, like `#grid td` —
-// and a rule naming the element's own class or id would win if given the
-// line: then that one, as an `add`. Never `*`: editing it would move every
-// element on the page — uiiFindDecl skips universal rules before they reach
-// here, and the `*` arms below keep that true for a hand-made call.
+// Where an edit lands, cached per selection.
 function uiiEditRule(el, prop) {
   const I = uiiState.info;
+  if (!I) return uiiFindEditRule(el, prop);
   if (!I.declCache) I.declCache = new Map();
   let m = I.declCache.get(el);
   if (!m) I.declCache.set(el, (m = new Map()));
@@ -223,10 +261,15 @@ function uiiChangeDecl(el, c) {
 }
 
 // Matched rules whose last part names this element's id or one of its
-// classes — `.grid-task`, not `td` or `*` — last in sheet order first.
+// classes — `.grid-task`, not `td`, `*`, or `:not(.other)` — last in sheet order first.
 function uiiOwnRules(el) {
+  const hasTok = (seg, prefix, raw) => {
+    const esc = CSS.escape(raw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('\\' + prefix + esc + '(?![\\w-]|\\\\)').test(seg);
+  };
+  const cls = uiiClasses(el);
   return uiiRulesOf(el).filter((r) => {
-    const last = uiiLastSeg(r.selector);
-    return (el.id && last.includes('#' + el.id)) || [...el.classList].some((c) => last.includes('.' + c));
+    const last = uiiLastSeg(r.selector).replace(/:not\([^)]*\)/g, '');
+    return (el.id && hasTok(last, '#', el.id)) || cls.some((c) => hasTok(last, '.', c));
   }).reverse();
 }

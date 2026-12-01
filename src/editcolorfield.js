@@ -25,7 +25,7 @@ function uiiColorField(info, label, prop, own, compact) {
     return e && prop in e.props ? e.props[prop] : uiiToHex(getComputedStyle(info.el).getPropertyValue(prop));
   };
   const wrap = uiiEl('span', 'nf');
-  const pick = uiiColorSwatch('#000000', (v) => write(v), UII_PAIR_SLOT[prop], () => uiiDeclared(target, prop)); // write is defined below, used on click
+  const pick = uiiColorSwatch('#000000', (v) => write(v), compact ? null : UII_PAIR_SLOT[prop], () => uiiDeclared(target, prop)); // write is defined below, used on click
   const box = uiiEl('input');
   box.spellcheck = false;
   const named = uiiColorVarOf(target, prop);

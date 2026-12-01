@@ -22,7 +22,7 @@ function uiiPageVars(all) {
 
 // The hex of a value that is a color, '' when it is not one.
 function uiiRowHex(value) {
-  const rgb = value && value.length <= 40 ? uiiNormColor(value) : null; // shadows, font stacks: never a color
+  const rgb = value && value.length <= 120 ? uiiNormColor(value) : null; // giant gradients / data URIs: never a color
   return rgb ? uiiToHex(rgb) : '';
 }
 
@@ -125,14 +125,20 @@ const UII_COLOR_PROP = /(^|-)color$|^(background|border(-(top|right|bottom|left)
 // list naming two states lands in the first one.
 function uiiStateDecls(all) {
   const groups = new Map(UII_STATES.map(([label]) => [label, []]));
-  for (const { rule, file } of all) {
-    const st = UII_STATES.find(([, re]) => re.test(rule.selectorText));
+  for (const { rule, file, selectorText } of all) {
+    const sel = selectorText || rule.selectorText;
+    const st = UII_STATES.find(([, re]) => re.test(sel));
     if (!st) continue;
-    for (const [, prop, raw] of rule.style.cssText.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) {
-      const pri = /!important\s*$/.test(raw) ? 'important' : '';
-      const value = raw.replace(/\s*!important\s*$/, '').trim();
+    for (const part of uiiSplitDecls(rule.style.cssText)) {
+      const i = part.indexOf(':');
+      if (i < 0) continue;
+      const prop = part.slice(0, i).trim();
+      const raw = part.slice(i + 1).trim();
+      if (!/^-{0,2}[a-z][\w-]*$/i.test(prop) || !raw) continue;
+      const pri = /!important\s*$/i.test(raw) ? 'important' : '';
+      const value = raw.replace(/\s*!important\s*$/i, '').trim();
       if (prop.startsWith('--') ? !uiiRowHex(value) : !UII_COLOR_PROP.test(prop)) continue;
-      groups.get(st[0]).push({ style: rule.style, prop, pri, value, file, selector: rule.selectorText });
+      groups.get(st[0]).push({ style: rule.style, prop, pri, value, file, selector: sel });
     }
   }
   return [...groups].filter(([, rows]) => rows.length);
@@ -175,7 +181,8 @@ async function uiiImportVars() {
   try { text = await navigator.clipboard.readText(); } catch (_) { /* refused */ }
   if (!text || !text.includes('--')) text = prompt('Paste the palette (--name: value; …)');
   if (!text) return;
-  const pairs = [...text.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)];
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  const pairs = [...clean.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)];
   if (!pairs.length) { uiiFlash('No --variables found'); return; }
   uiiUndoBegin();
   try { for (const [, name, value] of pairs) uiiVarApply(name, value.trim(), document.documentElement); }

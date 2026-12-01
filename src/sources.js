@@ -4,10 +4,18 @@
    Electron) and searched for the element's id and classes. Vendor bundles are
    skipped by default — a hit there names a library, not the app's code. */
 
+function uiiSameOrigin(url) {
+  try {
+    const base = new URL(document.baseURI);
+    const u = new URL(url, base);
+    return base.protocol === 'file:' ? u.protocol === 'file:' : u.origin === base.origin;
+  } catch (e) { return false; }
+}
+
 function uiiScriptWanted(url) {
   const f = uiiState.opts.scripts;
   if (typeof f === 'function') return f(url);
-  return !/\/(vendor|node_modules|dist)\//.test(url);
+  return uiiSameOrigin(url) && !/\/(vendor|node_modules|dist)\//.test(url);
 }
 
 // Promise of Map url -> source text, started when inspect mode opens
@@ -18,8 +26,10 @@ function uiiScriptIndex() {
   return S.sources || (S.sources = uiiFetchScripts());
 }
 
-// A script that never answers must not hold the Copy ID line forever.
+// A script that never answers must not hold the Copy ID line forever, and a
+// multi-MB bundle must not bloat memory or stall every click.
 const UII_FETCH_MS = 3000;
+const UII_MAX_SCRIPT_BYTES = 1024 * 1024;
 
 async function uiiFetchScripts() {
   const map = new Map();
@@ -28,7 +38,11 @@ async function uiiFetchScripts() {
     .map(async (s) => {
       try {
         const res = await fetch(s.src, AbortSignal.timeout ? { signal: AbortSignal.timeout(UII_FETCH_MS) } : undefined);
-        if (res.ok) map.set(s.src, await res.text()); // full URL: two index.js must not collide
+        if (!res.ok) return;
+        const len = parseInt(res.headers && res.headers.get('content-length'), 10);
+        if (len > UII_MAX_SCRIPT_BYTES) return;
+        const text = await res.text();
+        if (text.length <= UII_MAX_SCRIPT_BYTES) map.set(s.src, text); // full URL: two index.js must not collide
       } catch (e) { /* cross-origin or unreadable: skip */ }
     });
   await Promise.all(jobs);
@@ -77,8 +91,7 @@ function uiiCssFiles(info) {
   for (const r of info.rules) {
     if (r.selector === '*' || r.selector === 'html' || r.selector === 'body') continue;
     if (r.file.startsWith('<style')) continue; // injected at runtime: nothing to open
-    const f = r.file.replace(/^renderer\//, '');
-    if (!out.includes(f)) out.push(f);
+    if (!out.includes(r.file)) out.push(r.file);
   }
   return out.slice(0, 3);
 }

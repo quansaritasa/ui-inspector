@@ -43,11 +43,12 @@ function uiiAutoCopySave() {
 const uiiState = {
   similar: true,  // edits also rewrite the CSS rule (see editrules.js)
   autoCopy: uiiAutoCopySaved(), // every plain click also copies the Copy ID line (see uiiOnClick)
-  opts: null, selList: '', on: false, bound: false,
+  opts: Object.assign({}, UII_DEFAULTS), selList: UII_DEFAULTS.selectors.join(','), on: false, bound: false,
   host: null, shadow: null, layer: null, hoverBox: null, tip: null,
   badge: null, scratch: null, panel: null, boxes: [], raf: 0, mo: null,
   hovered: null, selected: null, info: null, key: null, sources: null,
-  mgBox: null, pdBox: null, spv: null, badgeTimer: 0, ptrToast: null, ptrTimer: 0, badgeHtml: '', peek: false,
+  mgBox: null, pdBox: null, spv: null, badgeTimer: 0, ptrToast: null, ptrTimer: 0, hintTimer: 0, badgeHtml: '', peek: false,
+  varsMode: false, treeHover: false, downInPanel: false,
   picks: [], pickBoxes: [], pickSeq: 0,  // Shift+click list: [{el, ready}] and its numbered boxes
   mx: 0, my: 0, pos: false,  // last pointer position, tracked while bound (see uiiTrackPointer)
 };
@@ -58,7 +59,7 @@ const UII_BADGE_MS = 2000;
 
 function uiiEnable() {
   const S = uiiState;
-  if (S.on) return;
+  if (S.on || !document.body) return;
   S.on = true;
   uiiMount();
   uiiBindEvents();
@@ -75,6 +76,8 @@ function uiiDisable() {
   if (!S.on) return;
   S.on = false;
   clearTimeout(S.badgeTimer);
+  clearTimeout(S.ptrTimer);
+  clearTimeout(S.hintTimer);
   uiiCloseVarList();
   uiiCloseColorPicker();
   uiiUnbindEvents();
@@ -85,7 +88,8 @@ function uiiDisable() {
   uiiUnmount();
   S.hovered = S.selected = S.info = null;
   S.picks = [];
-  S.peek = false;
+  S.peek = S.varsMode = S.treeHover = S.downInPanel = S.holding = S.drawLater = false;
+  S.ruleLater = null;
   if (typeof S.opts.onToggle === 'function') S.opts.onToggle(false);
 }
 
@@ -117,6 +121,16 @@ function uiiDestroy() {
     window.removeEventListener('mousemove', uiiTrackPointer, true);
   }
   uiiState.bound = false;
+  uiiState.sources = null;
+  uiiState.all = null;
+  if (uiiState.edits) uiiState.edits.clear();
+  uiiState.edits = null;
+  uiiVarEdits.clear();
+  uiiRuleOrig.clear();
+  uiiRuleText.clear();
+  delete uiiCpPair.text;
+  delete uiiCpPair.background;
+  uiiUndoClear();
 }
 
 const uiiApi = {

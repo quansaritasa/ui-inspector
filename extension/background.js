@@ -17,8 +17,10 @@ chrome.action.onClicked.addListener(async (tab) => {
   } catch (err) {
     // chrome:// pages, the Web Store and PDF viewers refuse injection: say so
     // on the button instead of doing nothing at all.
-    await chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: '#b91c1c' });
-    await chrome.action.setBadgeText({ tabId: tab.id, text: '!' });
-    await chrome.action.setTitle({ tabId: tab.id, title: `UI Inspector cannot run on this page — ${err.message}` });
+    try {
+      await chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: '#b91c1c' });
+      await chrome.action.setBadgeText({ tabId: tab.id, text: '!' });
+      await chrome.action.setTitle({ tabId: tab.id, title: `UI Inspector cannot run on this page — ${err.message}` });
+    } catch (_) { /* tab may have closed mid-flight */ }
   }
 });

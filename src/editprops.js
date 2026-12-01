@@ -14,12 +14,10 @@
 function uiiDeclList(style) {
   const text = uiiRuleText.get(style) || style.cssText || '';
   const out = [];
-  for (const part of text.split(';')) {
+  for (const part of uiiSplitDecls(text)) {
     const i = part.indexOf(':');
     const name = i < 0 ? '' : part.slice(0, i).trim();
     const value = i < 0 ? '' : part.slice(i + 1).trim();
-    // A ';' inside a value (a data: URI) splits a declaration in two; the
-    // halves have no property name and drop out here.
     if (/^-{0,2}[a-z][\w-]*$/i.test(name) && value) out.push({ name, value });
   }
   return out;

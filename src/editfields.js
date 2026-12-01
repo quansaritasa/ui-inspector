@@ -31,7 +31,7 @@ function uiiFld(label, control, props, el) {
     // rewrites (uiiNumField). One line either way, so nothing shifts when a
     // value is edited and the key lights up.
     const lw = uiiEl('div', 'lw');
-    lw.append(uiiResetKey([].concat(props).join(',')), lab);
+    lw.append(uiiResetKey([].concat(props).join(','), el), lab);
     f.append(lw, control);
   } else f.append(lab, control);
   const fm = el && props && uiiDeclared(el, [].concat(props)[0]);
@@ -49,16 +49,17 @@ function uiiFld(label, control, props, el) {
 // The ↺ that leads a control: put back the one value that control writes.
 // Dim until that value is actually changed — an always-live key reads as an
 // action worth taking on every untouched row.
-function uiiResetKey(name) {
+function uiiResetKey(name, targetEl) {
   const b = uiiEl('button', 'rs', '↺');
   b.type = 'button';
   b.dataset.prop = name;
+  b.uiiTarget = targetEl || null;
   b.setAttribute('data-ui', 'reset-' + uiiSlug(name));
   b.title = 'Reset ' + name + ' — put back what the page had';
   b.disabled = true;
   // A press here must not also start the label's scrub drag or reach the tree.
   b.addEventListener('mousedown', (e) => e.stopPropagation());
-  b.addEventListener('click', (e) => { e.stopPropagation(); uiiResetValue(name); });
+  b.addEventListener('click', (e) => { e.stopPropagation(); uiiResetValue(name, targetEl); });
   return b;
 }
 
@@ -104,9 +105,9 @@ function uiiBorderCard(info) {
   box.addEventListener('change', () => {
     const typed = box.value.trim(); // before the resets below refresh this box
     // The shorthand speaks for every side: longhand edits made before it are void.
-    const sides = ['top', 'right', 'bottom', 'left'], e = uiiEditsFor(el, false);
-    for (const p of ['border-color'].concat(...sides.map((x) => ['width', 'style', 'color'].map((k) => 'border-' + x + '-' + k))))
-      if (e && p in e.props) uiiResetProp(el, p);
+    const allSides = ['top', 'right', 'bottom', 'left'];
+    const longhands = ['border-color'].concat(...allSides.map((x) => ['width', 'style', 'color'].map((k) => 'border-' + x + '-' + k)));
+    if (uiiResetPropsBatch([el], longhands, true)) uiiSyncRules();
     uiiSet(uiiState.info, 'border', typed);
     const old = uiiState.panel.borderCard;
     uiiCloseColorPicker();

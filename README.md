@@ -14,9 +14,9 @@ version and copy the file into your app:
 
 ```sh
 # npm, straight from GitHub; copy node_modules/ui-inspector/dist/ui-inspector.js
-npm i github:quansaritasa/ui-inspector#v0.4.1
+npm i github:quansaritasa/ui-inspector#v0.19.12
 # or one file, no npm
-curl -fsSL https://raw.githubusercontent.com/quansaritasa/ui-inspector/v0.4.1/dist/ui-inspector.js -o vendor/ui-inspector.js
+curl -fsSL https://raw.githubusercontent.com/quansaritasa/ui-inspector/v0.19.12/dist/ui-inspector.js -o vendor/ui-inspector.js
 ```
 
 Then load it with one script tag:
@@ -72,7 +72,7 @@ files, and browsers block that fetch from `file://`.
 
 | Action | Result |
 |---|---|
-| `Mod+\` (Cmd on macOS, Ctrl elsewhere) | Toggle inspect mode. Opening it pins whatever the pointer is already on and opens the panel with it, on the right side of the screen, or on the left when the pointer is in the right 30%, so the panel stays off the element being looked at |
+| `Mod+\` (Cmd on macOS, Ctrl elsewhere) | Toggle inspect mode. Opening it pins whatever the pointer is already on and opens the panel with it, on the right side of the screen, or on the left when the pointer is in the right 40%, so the panel stays off the element being looked at |
 | Hover | Red dashed box and a tooltip with the element's name and size |
 | Click | Pin the element (a blue box numbered `1`) and open the details panel |
 | `Mod+click` (Cmd on macOS, Ctrl elsewhere) | Pin the element and copy its **📋 Copy ID** line in one go |
@@ -181,6 +181,7 @@ UIInspector.init({
 |---|---|
 | `init(options)` | Apply options and bind the shortcut. Safe to call again to change options. |
 | `enable()` / `disable()` / `toggle()` | Drive inspect mode without the keyboard. |
+| `isOn()` | `true` while inspect mode is active. |
 | `select(element)` | Enable and pin a specific element. |
 | `info()` | The data object for the pinned element, or `null`. |
 | `formatForAI(info)` | The one-line locator for any info object (`info.code` is filled asynchronously after `select`). |
@@ -331,11 +332,14 @@ The panel's **Where to edit** rows name the files to open:
 ## Development
 
 Sources live in `src/` in the fixed order `build.js` lists (`styles`,
-`format`, `cssvars`, `sources`, `inspect`, `occlusion`, `overlay`, `spacing`,
-`events`, `editrows`, `editrules`, `edittext`, `editvar`, `editnum`,
-`editcolor`, `editvars`, `editprops`, `editfields`, `content`, `panel`, `keys`,
-`core`). Run `node build.js` to regenerate
-`dist/ui-inspector.js`. Do not edit the `dist` file by hand. The same run copies
-the build into `extension/` and writes `package.json`'s version into
-`extension/manifest.json`, so neither the injected copy nor the number Chrome
-shows is a second place to bump.
+`styles2`, `bounce`, `format`, `matchstyle`, `cssvars`, `sources`, `inspect`,
+`occlusion`, `overlay`, `toast`, `spacing`, `events`, `editrows`, `editquery`,
+`editrules`, `edittext`, `editvar`, `editnum`, `editnumslot`, `colorpick`,
+`editcolor`, `editcolorfield`, `editvars`, `editinherit`, `editprops`,
+`editcascade`, `editfields`, `content`, `undo`, `tree`, `panelhead`, `panel`,
+`autoid`, `keys`, `core`). Run `node build.js` to regenerate
+`dist/ui-inspector.js` (and validate syntax and top-level symbol uniqueness). Do
+not edit the `dist` file by hand. The same run copies the build into `extension/`
+and writes `package.json`'s version into `extension/manifest.json`, so neither
+the injected copy nor the number Chrome shows is a second place to bump. Run
+`npm test` to execute the test suite.

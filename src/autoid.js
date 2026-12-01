@@ -33,5 +33,7 @@ function uiiAutoId(sh) {
     }
   };
   run();
-  new MutationObserver(run).observe(sh, { childList: true, subtree: true });
+  const mo = new MutationObserver(run);
+  mo.observe(sh, { childList: true, subtree: true });
+  return () => mo.disconnect();
 }

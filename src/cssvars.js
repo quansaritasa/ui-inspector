@@ -26,31 +26,82 @@ function uiiSheetName(href) {
   }
 }
 
-// Every CSSStyleRule in every readable sheet, flattened through @media /
-// @supports / @layer. Each entry: { rule, file, cond }; cond = it may not
-// apply as written (inside @media / @layer / any group, or a sheet with a
-// media attribute or disabled), so only a probe can say whether it wins.
+// Split a CSS declaration block on `;` outside quotes and parentheses,
+// stripping comments so `url("data:image/svg+xml;utf8,...")` stays intact.
+function uiiSplitDecls(text) {
+  const s = String(text || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const out = [];
+  let depth = 0, start = 0, quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
+    else if (c === ';' && depth === 0) { out.push(s.slice(start, i)); start = i + 1; }
+  }
+  out.push(s.slice(start));
+  return out;
+}
+
+// Resolve a CSS Nesting child selector against its parent selector list.
+function uiiNestSelector(parentSel, childSel) {
+  if (!parentSel) return childSel;
+  const wrap = uiiSplitSelectors(parentSel).length > 1 ? ':is(' + parentSel + ')' : parentSel;
+  return uiiSplitSelectors(childSel).map((p) => {
+    const s = p.trim();
+    if (!s) return '';
+    return s.includes('&') ? s.replace(/&/g, wrap) : wrap + ' ' + s;
+  }).filter(Boolean).join(', ');
+}
+
+// Every active CSSStyleRule in every readable sheet, flattened through @media /
+// @supports / @layer / @import and CSS Nesting. Disabled sheets and inactive
+// @media / @supports blocks are skipped so variable and cascade lookups match
+// what the page actually paints right now.
 function uiiAllRules() {
   const out = [];
-  const walk = (rules, file, cond) => {
+  const matchMediaFn = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? (q) => window.matchMedia(q).matches : () => true;
+  const walk = (rules, file, cond, parentSel) => {
     for (const r of rules) {
-      if (r.style && r.selectorText) out.push({ rule: r, file, cond });
-      else if (r.cssRules) walk(r.cssRules, file, true);
+      if (r.styleSheet) {
+        if (r.media && r.media.mediaText && r.media.mediaText !== 'all' && !matchMediaFn(r.media.mediaText)) continue;
+        let sub;
+        try { sub = r.styleSheet.cssRules; } catch (e) { continue; }
+        if (sub) walk(sub, r.styleSheet.href ? uiiSheetName(r.styleSheet.href) : file, cond || !!(r.media && r.media.mediaText), '');
+        continue;
+      }
+      if (r.style && r.selectorText) {
+        const sel = uiiNestSelector(parentSel, r.selectorText);
+        out.push({ rule: r, file, cond, selectorText: sel });
+        if (r.cssRules && r.cssRules.length) walk(r.cssRules, file, cond, sel);
+      } else if (r.cssRules) {
+        if (r.media && r.media.mediaText && r.media.mediaText !== 'all' && !matchMediaFn(r.media.mediaText)) continue;
+        if (typeof CSSSupportsRule !== 'undefined' && r instanceof CSSSupportsRule
+          && typeof CSS !== 'undefined' && CSS.supports && !CSS.supports(r.conditionText)) continue;
+        walk(r.cssRules, file, true, parentSel);
+      }
     }
+  };
+  const walkSheet = (sh, file) => {
+    if (sh.disabled) return;
+    if (sh.media && sh.media.mediaText && sh.media.mediaText !== 'all' && !matchMediaFn(sh.media.mediaText)) return;
+    let rules;
+    try { rules = sh.cssRules; } catch (e) { return; }
+    if (!rules) return;
+    walk(rules, file, !!(sh.media && sh.media.mediaText && sh.media.mediaText !== 'all'), '');
   };
   const sheets = document.styleSheets;
   for (let i = 0; i < sheets.length; i++) {
     const sh = sheets[i];
-    let rules;
-    try { rules = sh.cssRules; } catch (e) { continue; }
-    if (!rules) continue;
-    // A linked sheet is named by its file; an inline <style> by its id when it
-    // has one (usually injected by a script at runtime).
     const node = sh.ownerNode;
     const file = sh.href ? uiiSheetName(sh.href)
       : node && node.id ? '<style id="' + node.id + '"> (injected)' : '<style>#' + i;
-    walk(rules, file, sh.disabled || !!(sh.media && sh.media.mediaText));
+    walkSheet(sh, file);
   }
+  const adopted = document.adoptedStyleSheets || [];
+  for (let i = 0; i < adopted.length; i++) walkSheet(adopted[i], '<style>#adopted-' + i);
   return out;
 }
 
@@ -83,7 +134,7 @@ function uiiColorVars(el, all) {
   const out = [];
   for (const name of uiiVarNames(all)) {
     const raw = cs.getPropertyValue(name).trim();
-    if (!raw || raw.length > 40) continue; // shadows, font stacks: never a color
+    if (!raw || raw.length > 120) continue; // giant gradients / data URIs: never a color
     const rgb = uiiNormColor(raw);
     if (!rgb) continue;
     out.push({ name, hex: uiiToHex(rgb) });
@@ -126,9 +177,9 @@ function uiiSplitSelectors(text) {
 // style attribute, and `uiiVarApply` writes it on :root instead.
 function uiiVarRule(name, el, all) {
   let hit = null;
-  for (const { rule, file } of all) {
+  for (const { rule, file, selectorText } of all) {
     if (!rule.style.getPropertyValue(name)) continue;
-    for (const sel of uiiSplitSelectors(rule.selectorText)) {
+    for (const sel of uiiSplitSelectors(selectorText || rule.selectorText)) {
       const s = sel.trim();
       let up = null;
       try { up = s && el.closest(s); } catch (e) { up = null; }
@@ -142,8 +193,8 @@ function uiiVarRule(name, el, all) {
 // the reported selector is the one that actually matched.
 function uiiMatchedRules(el, all) {
   const out = [];
-  for (const { rule, file, cond } of all) {
-    const parts = uiiSplitSelectors(rule.selectorText);
+  for (const { rule, file, cond, selectorText } of all) {
+    const parts = uiiSplitSelectors(selectorText || rule.selectorText);
     for (const sel of parts) {
       const s = sel.trim();
       if (!s) continue;

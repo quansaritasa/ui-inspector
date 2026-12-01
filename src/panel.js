@@ -40,19 +40,27 @@ function uiiBuildPanel(sh) {
 function uiiDrag(handle, box) {
   let sx = 0, sy = 0, ox = 0, oy = 0;
   const move = (e) => {
-    box.style.left = Math.max(0, ox + e.clientX - sx) + 'px';
-    box.style.top = Math.max(0, oy + e.clientY - sy) + 'px';
+    const maxL = Math.max(0, window.innerWidth - 60);
+    const maxT = Math.max(0, window.innerHeight - 36);
+    box.style.left = Math.max(0, Math.min(maxL, ox + e.clientX - sx)) + 'px';
+    box.style.top = Math.max(0, Math.min(maxT, oy + e.clientY - sy)) + 'px';
     box.style.right = 'auto';
   };
   // Capture phase: the overlay stops propagation of mouseup outside the panel,
   // and only same-node capture listeners still run after that.
-  const up = () => { window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true); };
+  const up = () => {
+    window.removeEventListener('mousemove', move, true);
+    window.removeEventListener('mouseup', up, true);
+    window.removeEventListener('blur', up);
+  };
+  if (uiiState.cleanups) uiiState.cleanups.push(up);
   handle.addEventListener('mousedown', (e) => {
     if (e.target.tagName === 'BUTTON') return;
     const r = box.getBoundingClientRect();
     sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
     window.addEventListener('mousemove', move, true);
     window.addEventListener('mouseup', up, true);
+    window.addEventListener('blur', up);
     e.preventDefault();
   });
 }
@@ -76,13 +84,19 @@ function uiiResize(box) {
     // A height set by hand replaces the fit-to-content one (CSS max-height).
     if (/[ns]/.test(dir)) Object.assign(box.style, { height: bottom - top + 'px', maxHeight: 'none' });
   };
-  const up = () => { window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true); };
+  const up = () => {
+    window.removeEventListener('mousemove', move, true);
+    window.removeEventListener('mouseup', up, true);
+    window.removeEventListener('blur', up);
+  };
+  if (uiiState.cleanups) uiiState.cleanups.push(up);
   for (const d of UII_EDGES) {
     const g = uiiEl('div', 'grip ' + d, undefined, 'resize-' + d);
     g.addEventListener('mousedown', (e) => {
       dir = d; sx = e.clientX; sy = e.clientY; r0 = box.getBoundingClientRect();
       window.addEventListener('mousemove', move, true);
       window.addEventListener('mouseup', up, true);
+      window.addEventListener('blur', up);
       e.preventDefault();
     });
     box.appendChild(g);

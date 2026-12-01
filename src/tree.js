@@ -32,7 +32,7 @@ function uiiTreeIsControl(el) {
 }
 
 function uiiTreeTag(el) {
-  const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+  const cls = uiiClasses(el);
   return '<' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')
     + (cls.length ? '.' + cls.slice(0, 2).join('.') : '') + '>';
 }

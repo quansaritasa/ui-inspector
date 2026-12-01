@@ -62,7 +62,7 @@ function uiiUndoRunVar(e) {
 
 // An element the undo emptied is no longer an edited element — unless a text
 // child still carries an edit of its own, which only this entry can reach.
-function uiiUndoDrop(el, ed) {
+function uiiUndoPruneEl(el, ed) {
   if (!ed || Object.keys(ed.props).length || ed.text) return;
   if (ed.kids && [...ed.kids].some((k) => k !== el && uiiEditsFor(k, false))) return;
   uiiState.edits.delete(el);
@@ -80,7 +80,7 @@ function uiiUndoRun(e) {
     if (e.inline) e.el.style.setProperty(e.prop, e.inline, e.pri);
     else e.el.style.removeProperty(e.prop);
   }
-  uiiUndoDrop(e.el, ed);
+  uiiUndoPruneEl(e.el, ed);
 }
 
 // A step that would put back a value nobody is editing any more describes a

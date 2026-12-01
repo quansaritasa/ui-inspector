@@ -1,12 +1,13 @@
 {
   "name": "ui-inspector",
-  "version": "0.19.11",
+  "version": "0.19.12",
   "description": "Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.",
   "license": "MIT",
   "author": "Quan Dao",
   "homepage": "https://github.com/quansaritasa/ui-inspector",
   "repository": "github:quansaritasa/ui-inspector",
   "main": "dist/ui-inspector.js",
+  "types": "dist/ui-inspector.d.ts",
   "files": [
     "src/bounce.js",
     "dist",
@@ -15,6 +16,7 @@
   ],
   "scripts": {
     "build": "node build.js",
-    "demo": "node build.js && python -m http.server 6279 --bind 127.0.0.1"
+    "test": "node build.js && node --test test/*.test.js",
+    "demo": "node build.js && python3 -m http.server 6279 --bind 127.0.0.1"
   }
 }

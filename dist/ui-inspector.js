@@ -1,4 +1,4 @@
-/*! ui-inspector v0.19.11 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
+/*! ui-inspector v0.19.12 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
  * https://github.com/quansaritasa/ui-inspector  (MIT)
  * Built from src/ by build.js — edit the sources, not this file. */
 (function (global) {
@@ -2971,15 +2971,41 @@ const Bounce = (() => {
 /* ================= value formatting =================
    Color normalisation and the "Copy for AI" text block. */
 
-// "rgb(31, 41, 55)" / "rgba(31,41,55,0.5)" -> "#1f2937" / "#1f293780".
+// Convert modern CSS Color 4 strings (oklch, display-p3, hsl, etc.) via a 1×1 canvas.
+function uiiCanvasToHex(v) {
+  if (typeof document === 'undefined') return v;
+  const S = uiiState;
+  if (!S.colorCtx) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 1;
+    S.colorCtx = cv.getContext && cv.getContext('2d', { willReadFrequently: true });
+  }
+  const ctx = S.colorCtx;
+  if (!ctx) return v;
+  ctx.clearRect(0, 0, 1, 1);
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+  if (a === 0) return 'transparent';
+  const h = (n) => n.toString(16).padStart(2, '0');
+  return '#' + h(r) + h(g) + h(b) + (a < 255 ? h(a) : '');
+}
+
+// "rgb(31, 41, 55)" / "rgba(31,41,55,0.5)" / "oklch(...)" -> "#1f2937" / "#1f293780".
 // Anything else (gradients, "transparent") is returned untouched.
 function uiiToHex(v) {
+  const s = String(v || '').trim();
   // Chrome writes some computed colors as color(srgb 0.94 0.95 0.96 / 0.55): channels 0..1.
-  const c = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(String(v || '').trim());
-  if (c) v = 'rgba(' + [c[1], c[2], c[3]].map((n) => Math.round(n * 255)).join(',') + (c[4] !== undefined ? ',' + c[4] : '') + ')';
-  const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(String(v || '').trim());
-  if (!m) return v;
-  const h = (n) => Math.round(Number(n)).toString(16).padStart(2, '0');
+  let norm = s;
+  const c = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\s*\)$/.exec(s);
+  if (c) norm = 'rgba(' + [c[1], c[2], c[3]].map((n) => Math.round(n * 255)).join(',') + (c[4] !== undefined ? ',' + c[4] : '') + ')';
+  const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(norm);
+  if (!m) {
+    if (/^(?:hsla?|hwb|lab|lch|oklab|oklch|color)\(/i.test(s)) return uiiCanvasToHex(s);
+    return v;
+  }
+  const h = (n) => Math.max(0, Math.min(255, Math.round(Number(n)))).toString(16).padStart(2, '0');
   let out = '#' + h(m[1]) + h(m[2]) + h(m[3]);
   if (m[4] !== undefined) {
     let a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
@@ -2990,7 +3016,8 @@ function uiiToHex(v) {
 }
 
 function uiiIsTransparent(v) {
-  return !v || v === 'transparent' || /^(?:rgba?|color)\([^)]*[,/]\s*0\s*\)$/.test(v);
+  return !v || v === 'transparent'
+    || /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*[,/]\s*0(?:\.0+)?%?\s*\)$/i.test(String(v).trim());
 }
 
 // "Inter, -apple-system, system-ui" -> "Inter (+2 fallbacks)"
@@ -3141,7 +3168,7 @@ function uiiFormatDetails(info) {
   if (edits) L.push('Live edits to apply: ' + edits);
   if (info.rules.length) {
     L.push('Matched CSS rules:');
-    for (const r of info.rules) L.push('  ' + r.file + ' → ' + r.selector);
+    for (const r of info.rules.slice(-30)) L.push('  ' + r.file + ' → ' + r.selector);
   }
   return L.join('\n');
 }
@@ -3224,31 +3251,82 @@ function uiiSheetName(href) {
   }
 }
 
-// Every CSSStyleRule in every readable sheet, flattened through @media /
-// @supports / @layer. Each entry: { rule, file, cond }; cond = it may not
-// apply as written (inside @media / @layer / any group, or a sheet with a
-// media attribute or disabled), so only a probe can say whether it wins.
+// Split a CSS declaration block on `;` outside quotes and parentheses,
+// stripping comments so `url("data:image/svg+xml;utf8,...")` stays intact.
+function uiiSplitDecls(text) {
+  const s = String(text || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const out = [];
+  let depth = 0, start = 0, quote = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth = Math.max(0, depth - 1);
+    else if (c === ';' && depth === 0) { out.push(s.slice(start, i)); start = i + 1; }
+  }
+  out.push(s.slice(start));
+  return out;
+}
+
+// Resolve a CSS Nesting child selector against its parent selector list.
+function uiiNestSelector(parentSel, childSel) {
+  if (!parentSel) return childSel;
+  const wrap = uiiSplitSelectors(parentSel).length > 1 ? ':is(' + parentSel + ')' : parentSel;
+  return uiiSplitSelectors(childSel).map((p) => {
+    const s = p.trim();
+    if (!s) return '';
+    return s.includes('&') ? s.replace(/&/g, wrap) : wrap + ' ' + s;
+  }).filter(Boolean).join(', ');
+}
+
+// Every active CSSStyleRule in every readable sheet, flattened through @media /
+// @supports / @layer / @import and CSS Nesting. Disabled sheets and inactive
+// @media / @supports blocks are skipped so variable and cascade lookups match
+// what the page actually paints right now.
 function uiiAllRules() {
   const out = [];
-  const walk = (rules, file, cond) => {
+  const matchMediaFn = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? (q) => window.matchMedia(q).matches : () => true;
+  const walk = (rules, file, cond, parentSel) => {
     for (const r of rules) {
-      if (r.style && r.selectorText) out.push({ rule: r, file, cond });
-      else if (r.cssRules) walk(r.cssRules, file, true);
+      if (r.styleSheet) {
+        if (r.media && r.media.mediaText && r.media.mediaText !== 'all' && !matchMediaFn(r.media.mediaText)) continue;
+        let sub;
+        try { sub = r.styleSheet.cssRules; } catch (e) { continue; }
+        if (sub) walk(sub, r.styleSheet.href ? uiiSheetName(r.styleSheet.href) : file, cond || !!(r.media && r.media.mediaText), '');
+        continue;
+      }
+      if (r.style && r.selectorText) {
+        const sel = uiiNestSelector(parentSel, r.selectorText);
+        out.push({ rule: r, file, cond, selectorText: sel });
+        if (r.cssRules && r.cssRules.length) walk(r.cssRules, file, cond, sel);
+      } else if (r.cssRules) {
+        if (r.media && r.media.mediaText && r.media.mediaText !== 'all' && !matchMediaFn(r.media.mediaText)) continue;
+        if (typeof CSSSupportsRule !== 'undefined' && r instanceof CSSSupportsRule
+          && typeof CSS !== 'undefined' && CSS.supports && !CSS.supports(r.conditionText)) continue;
+        walk(r.cssRules, file, true, parentSel);
+      }
     }
+  };
+  const walkSheet = (sh, file) => {
+    if (sh.disabled) return;
+    if (sh.media && sh.media.mediaText && sh.media.mediaText !== 'all' && !matchMediaFn(sh.media.mediaText)) return;
+    let rules;
+    try { rules = sh.cssRules; } catch (e) { return; }
+    if (!rules) return;
+    walk(rules, file, !!(sh.media && sh.media.mediaText && sh.media.mediaText !== 'all'), '');
   };
   const sheets = document.styleSheets;
   for (let i = 0; i < sheets.length; i++) {
     const sh = sheets[i];
-    let rules;
-    try { rules = sh.cssRules; } catch (e) { continue; }
-    if (!rules) continue;
-    // A linked sheet is named by its file; an inline <style> by its id when it
-    // has one (usually injected by a script at runtime).
     const node = sh.ownerNode;
     const file = sh.href ? uiiSheetName(sh.href)
       : node && node.id ? '<style id="' + node.id + '"> (injected)' : '<style>#' + i;
-    walk(rules, file, sh.disabled || !!(sh.media && sh.media.mediaText));
+    walkSheet(sh, file);
   }
+  const adopted = document.adoptedStyleSheets || [];
+  for (let i = 0; i < adopted.length; i++) walkSheet(adopted[i], '<style>#adopted-' + i);
   return out;
 }
 
@@ -3281,7 +3359,7 @@ function uiiColorVars(el, all) {
   const out = [];
   for (const name of uiiVarNames(all)) {
     const raw = cs.getPropertyValue(name).trim();
-    if (!raw || raw.length > 40) continue; // shadows, font stacks: never a color
+    if (!raw || raw.length > 120) continue; // giant gradients / data URIs: never a color
     const rgb = uiiNormColor(raw);
     if (!rgb) continue;
     out.push({ name, hex: uiiToHex(rgb) });
@@ -3324,9 +3402,9 @@ function uiiSplitSelectors(text) {
 // style attribute, and `uiiVarApply` writes it on :root instead.
 function uiiVarRule(name, el, all) {
   let hit = null;
-  for (const { rule, file } of all) {
+  for (const { rule, file, selectorText } of all) {
     if (!rule.style.getPropertyValue(name)) continue;
-    for (const sel of uiiSplitSelectors(rule.selectorText)) {
+    for (const sel of uiiSplitSelectors(selectorText || rule.selectorText)) {
       const s = sel.trim();
       let up = null;
       try { up = s && el.closest(s); } catch (e) { up = null; }
@@ -3340,8 +3418,8 @@ function uiiVarRule(name, el, all) {
 // the reported selector is the one that actually matched.
 function uiiMatchedRules(el, all) {
   const out = [];
-  for (const { rule, file, cond } of all) {
-    const parts = uiiSplitSelectors(rule.selectorText);
+  for (const { rule, file, cond, selectorText } of all) {
+    const parts = uiiSplitSelectors(selectorText || rule.selectorText);
     for (const sel of parts) {
       const s = sel.trim();
       if (!s) continue;
@@ -3359,10 +3437,18 @@ function uiiMatchedRules(el, all) {
    Electron) and searched for the element's id and classes. Vendor bundles are
    skipped by default — a hit there names a library, not the app's code. */
 
+function uiiSameOrigin(url) {
+  try {
+    const base = new URL(document.baseURI);
+    const u = new URL(url, base);
+    return base.protocol === 'file:' ? u.protocol === 'file:' : u.origin === base.origin;
+  } catch (e) { return false; }
+}
+
 function uiiScriptWanted(url) {
   const f = uiiState.opts.scripts;
   if (typeof f === 'function') return f(url);
-  return !/\/(vendor|node_modules|dist)\//.test(url);
+  return uiiSameOrigin(url) && !/\/(vendor|node_modules|dist)\//.test(url);
 }
 
 // Promise of Map url -> source text, started when inspect mode opens
@@ -3373,8 +3459,10 @@ function uiiScriptIndex() {
   return S.sources || (S.sources = uiiFetchScripts());
 }
 
-// A script that never answers must not hold the Copy ID line forever.
+// A script that never answers must not hold the Copy ID line forever, and a
+// multi-MB bundle must not bloat memory or stall every click.
 const UII_FETCH_MS = 3000;
+const UII_MAX_SCRIPT_BYTES = 1024 * 1024;
 
 async function uiiFetchScripts() {
   const map = new Map();
@@ -3383,7 +3471,11 @@ async function uiiFetchScripts() {
     .map(async (s) => {
       try {
         const res = await fetch(s.src, AbortSignal.timeout ? { signal: AbortSignal.timeout(UII_FETCH_MS) } : undefined);
-        if (res.ok) map.set(s.src, await res.text()); // full URL: two index.js must not collide
+        if (!res.ok) return;
+        const len = parseInt(res.headers && res.headers.get('content-length'), 10);
+        if (len > UII_MAX_SCRIPT_BYTES) return;
+        const text = await res.text();
+        if (text.length <= UII_MAX_SCRIPT_BYTES) map.set(s.src, text); // full URL: two index.js must not collide
       } catch (e) { /* cross-origin or unreadable: skip */ }
     });
   await Promise.all(jobs);
@@ -3432,8 +3524,7 @@ function uiiCssFiles(info) {
   for (const r of info.rules) {
     if (r.selector === '*' || r.selector === 'html' || r.selector === 'body') continue;
     if (r.file.startsWith('<style')) continue; // injected at runtime: nothing to open
-    const f = r.file.replace(/^renderer\//, '');
-    if (!out.includes(f)) out.push(f);
+    if (!out.includes(r.file)) out.push(r.file);
   }
   return out.slice(0, 3);
 }
@@ -3453,6 +3544,12 @@ function uiiKind(el) {
   return 'block';
 }
 
+// Classes of HTML and SVG elements alike (SVG's className is SVGAnimatedString).
+function uiiClasses(el) {
+  if (el.classList && el.classList.length) return [...el.classList];
+  return typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+}
+
 // Human name, most intentional source first. nameAttr (data-ui by default) is
 // the app's own label; the rest are fallbacks that usually exist anyway.
 function uiiName(el) {
@@ -3467,8 +3564,8 @@ function uiiName(el) {
   if (pick) return pick.trim();
   const text = uiiShort(el.innerText || el.textContent, 30);
   if (text) return text;
-  return el.tagName.toLowerCase() + (el.className && typeof el.className === 'string'
-    ? '.' + el.className.trim().split(/\s+/).join('.') : '');
+  const cls = uiiClasses(el);
+  return el.tagName.toLowerCase() + (cls.length ? '.' + cls.join('.') : '');
 }
 
 // One CSS segment for el: prefer #id, else tag.class, plus :nth-of-type when
@@ -3476,7 +3573,7 @@ function uiiName(el) {
 function uiiSegment(el) {
   if (el.id) return '#' + CSS.escape(el.id);
   const tag = el.tagName.toLowerCase();
-  const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+  const cls = uiiClasses(el);
   if (cls.length) return tag + '.' + cls.slice(0, 2).map((c) => CSS.escape(c)).join('.');
   const p = el.parentElement;
   if (!p) return tag;
@@ -3495,11 +3592,12 @@ function uiiAnchor(el) {
   while (n && n !== document.body) {
     const named = attr && n.getAttribute(attr);
     if (n.id || named) {
-      const cls = typeof n.className === 'string' && n.className.trim();
+      const cls = uiiClasses(n).length;
       // A named ancestor with no class and no id has no segment worth
       // printing — uiiSegment() would answer "div:nth-of-type(2)" — so the
       // attribute itself is written, which is at least the string to grep.
-      const seg = n.id || cls ? uiiSegment(n) : '[' + attr + '="' + named + '"]';
+      const esc = named ? named.replace(/\\/g, '\\\\').replace(/"/g, '\\"') : '';
+      const seg = n.id || cls ? uiiSegment(n) : '[' + attr + '="' + esc + '"]';
       return { seg, up };
     }
     n = n.parentElement;
@@ -3522,8 +3620,7 @@ function uiiAnchor(el) {
 // grep for. The "…" is the marker uiiFormatChanges() already writes.
 // ".a.b" from the element's first two classes, or ''.
 function uiiClassSel(el) {
-  const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
-  return cls.slice(0, 2).map((c) => '.' + CSS.escape(c)).join('');
+  return uiiClasses(el).slice(0, 2).map((c) => '.' + CSS.escape(c)).join('');
 }
 
 // Selector for a rule the AI must create: the classes when there are any —
@@ -3557,10 +3654,11 @@ function uiiEffectiveBg(el) {
 // The :hover / :active rules that paint a background, read once per collect.
 function uiiHoverBgDecls(all) {
   const out = [];
-  for (const { rule } of all) {
-    if (!/:(hover|active)/.test(rule.selectorText)) continue;
+  for (const { rule, selectorText } of all) {
+    const sel = selectorText || rule.selectorText;
+    if (!/:(hover|active)/.test(sel)) continue;
     const m = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/.exec(rule.style.cssText);
-    if (m) out.push({ rule, value: m[1].replace(/\s*!important\s*$/, '').trim() });
+    if (m) out.push({ rule, selectorText: sel, value: m[1].replace(/\s*!important\s*$/, '').trim() });
   }
   return out;
 }
@@ -3572,7 +3670,7 @@ function uiiHoverBgDecls(all) {
 function uiiHoverBgRules(el, decls) {
   const out = [];
   for (const d of decls) {
-    for (const part of uiiSplitSelectors(d.rule.selectorText)) {
+    for (const part of uiiSplitSelectors(d.selectorText || d.rule.selectorText)) {
       const s = part.trim();
       if (!/:(hover|active)/.test(s) || /:not\(:(hover|active)/.test(s)) continue;
       let hit = false, now = false;
@@ -3637,7 +3735,7 @@ function uiiCollect(el) {
     kind: uiiKind(el),
     tag: el.tagName.toLowerCase(),
     id: el.id || '',
-    classes: typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [],
+    classes: uiiClasses(el),
     text: uiiShort(el.innerText || el.value || '', 60),
     path: uiiPath(el),
     src: uiiState.opts.srcAttr ? (el.getAttribute(uiiState.opts.srcAttr) || '') : '',
@@ -3656,7 +3754,7 @@ function uiiCollect(el) {
     border: uiiBorderSides(el).length ? uiiBorderText(el) : 'none',
     borderRadius: cs.borderRadius,
     display: cs.display,
-    rules: uiiMatchedRules(el, all).slice(-30),
+    rules: uiiMatchedRules(el, all),
     colorVars, // the palette the color fields offer (cssvars.js)
     all, // every stylesheet rule, reused for the text children's lookups
   };
@@ -3733,15 +3831,28 @@ function uiiOcclusion() {
    visual piece the inspector draws. What happens when the pointer moves over
    them is events.js; the padding and margin bands are spacing.js. */
 
+function uiiAttachStyles(sh, css) {
+  // Prefer Constructable Stylesheets to avoid inline <style> blocks under strict CSP.
+  if (typeof CSSStyleSheet !== 'undefined' && 'replaceSync' in CSSStyleSheet.prototype && 'adoptedStyleSheets' in sh) {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      sh.adoptedStyleSheets = [sheet];
+      return;
+    } catch (_) { /* fall back to <style> */ }
+  }
+  const style = document.createElement('style');
+  style.textContent = css;
+  sh.appendChild(style);
+}
+
 function uiiMount() {
   const S = uiiState;
   if (S.host) return;
   const host = document.createElement('div');
   host.setAttribute('data-uii', '');
   const sh = host.attachShadow({ mode: 'open' });
-  const style = document.createElement('style');
-  style.textContent = UII_CSS + UII_CSS2 + UII_CP_CSS + UII_CP_TWEAKS;
-  sh.appendChild(style);
+  uiiAttachStyles(sh, UII_CSS + UII_CSS2 + UII_CP_CSS + UII_CP_TWEAKS);
   const mk = (cls) => { const d = document.createElement('div'); d.className = cls; sh.appendChild(d); return d; };
   S.layer = mk('layer');
   S.hoverBox = mk('hover');
@@ -3756,13 +3867,16 @@ function uiiMount() {
   S.ptrToast = mk('ptrtoast off');
   S.scratch = mk('scratch');
   S.scratch.style.display = 'none';
+  S.cleanups = [];
   uiiBuildPanel(sh);
-  Bounce.attach(sh, 'button'); // every key in the panel and its popups
-  // A 13px tick box needs a deep dip to be seen, and its label is the bigger target.
-  Bounce.attach(sh, 'label.sim', { scale: 0.65, over: 0.3, to: (l) => l.querySelector('input[type=checkbox]') });
-  Bounce.attach(sh, '.nf, .tf, .txt', { scale: 0.97, over: 0.02 }); // the type-in fields
-  Bounce.attach(sh, '.tr', { scale: 0.97, over: 0.02 }); // DOM-tree rows: full width, so a shallow dip
-  uiiAutoId(sh);
+  S.cleanups.push(
+    Bounce.attach(sh, 'button'), // every key in the panel and its popups
+    // A 13px tick box needs a deep dip to be seen, and its label is the bigger target.
+    Bounce.attach(sh, 'label.sim', { scale: 0.65, over: 0.3, to: (l) => l.querySelector('input[type=checkbox]') }),
+    Bounce.attach(sh, '.nf, .tf, .txt', { scale: 0.97, over: 0.02 }), // the type-in fields
+    Bounce.attach(sh, '.tr', { scale: 0.97, over: 0.02 }), // DOM-tree rows: full width, so a shallow dip
+    uiiAutoId(sh),
+  );
   document.documentElement.appendChild(host);
   S.host = host;
   S.shadow = sh;
@@ -3771,6 +3885,10 @@ function uiiMount() {
 function uiiUnmount() {
   const S = uiiState;
   uiiDestroyColorPicker(); // its mount dies with the host
+  if (S.cleanups) {
+    for (const fn of S.cleanups) try { fn(); } catch (_) {}
+    S.cleanups = null;
+  }
   if (S.host) S.host.remove();
   S.host = S.shadow = S.layer = S.hoverBox = S.tip = S.badge = S.scratch = S.panel = null;
   S.mgBox = S.pdBox = S.spv = S.ptrToast = null;
@@ -3827,7 +3945,9 @@ function uiiControls() {
   const S = uiiState;
   const vw = window.innerWidth, vh = window.innerHeight;
   const out = [];
-  const all = document.querySelectorAll(S.selList);
+  if (!S.selList) return out;
+  let all;
+  try { all = document.querySelectorAll(S.selList); } catch (err) { return out; }
   const t0 = performance.now();
   const covered = uiiOcclusion();
   for (const el of all) {
@@ -4331,9 +4451,9 @@ function uiiResetOne(el) {
 function uiiResetEl(el) {
   const e = uiiEditsFor(el, false);
   if (!e) return false;
-  for (const k of e.kids || []) uiiResetOne(k);
+  for (const k of e.kids || []) { uiiResetOne(k); uiiUndoForget(k); }
   uiiResetOne(el);
-  // Steps that would put this element back describe a world that is gone.
+  // Steps that would put this element (or its edited text children) back describe a world that is gone.
   uiiUndoForget(el);
   uiiSyncRules();
   uiiRefreshChanges();
@@ -4353,17 +4473,18 @@ function uiiRestoreProp(el, e, prop) {
   const probe = document.createElement('div');
   if (e.orig) probe.setAttribute('style', e.orig);
   const had = probe.style.getPropertyValue(prop);
+  const sh = UII_COLOR_SHORTHAND[prop];
+  const hadSh = !had && sh && probe.style.getPropertyValue(sh);
   if (had) el.style.setProperty(prop, had, probe.style.getPropertyPriority(prop));
+  else if (hadSh) el.style.setProperty(sh, hadSh, probe.style.getPropertyPriority(sh));
   else el.style.removeProperty(prop);
   // Nothing left inline: drop the empty attribute the property removal leaves,
   // or the element reads as styled when it is not.
   if (!el.style.length) el.removeAttribute('style');
 }
 
-// ONE value of ONE element: the ↺ in front of a field or a Declared row. The
-// tree's ↺ takes the whole element, the header's every element plus the
-// variables — this is the smaller undo, for the number that was just wrong.
-function uiiResetProp(el, prop) {
+// Reset one property on one element without re-syncing rules or re-rendering.
+function uiiResetPropOne(el, prop) {
   const e = uiiEditsFor(el, false);
   if (!e || !(prop in e.props)) return false;
   uiiRestoreProp(el, e, prop);
@@ -4371,11 +4492,29 @@ function uiiResetProp(el, prop) {
   const kids = e.kids ? [...e.kids].filter((k) => k !== el && uiiEditsFor(k, false)) : [];
   if (!Object.keys(e.props).length && !e.text && !kids.length) uiiState.edits.delete(el);
   uiiUndoForget(el, prop);
+  return true;
+}
+
+// Reset multiple properties on one or more elements in a single rule/UI pass.
+function uiiResetPropsBatch(els, props, silent) {
+  const list = [].concat(els).filter(Boolean);
+  let changed = false;
+  for (const el of list) {
+    for (const p of props) if (uiiResetPropOne(el, p)) changed = true;
+  }
+  if (!changed || silent) return changed;
   uiiSyncRules();
   uiiRefreshChanges();
   if (uiiState.info) uiiSelect(uiiState.info.el);
   uiiScheduleDraw();
   return true;
+}
+
+// ONE value of ONE element: the ↺ in front of a field or a Declared row. The
+// tree's ↺ takes the whole element, the header's every element plus the
+// variables — this is the smaller undo, for the number that was just wrong.
+function uiiResetProp(el, prop) {
+  return uiiResetPropsBatch([el], [prop], false);
 }
 
 // The same for a variable, which belongs to no element: it is declared in a
@@ -4395,13 +4534,28 @@ function uiiResetVarOne(name) {
   return true;
 }
 
+// Elements a field's ↺ key may have written to: the pinned element, any text
+// child uiiSetInner reached (e.kids), and an explicit field target (e.g. painter).
+function uiiResetTargets(targetEl) {
+  const out = new Set();
+  const root = uiiState.info && uiiState.info.el;
+  if (root) {
+    out.add(root);
+    const he = uiiEditsFor(root, false);
+    if (he && he.kids) for (const k of he.kids) out.add(k);
+  }
+  if (targetEl) out.add(targetEl);
+  return [...out];
+}
+
 // One entry point for both: a Declared row's name is either a property or a
 // custom property, and the key in front of it does not care which.
-function uiiResetValue(name) {
+function uiiResetValue(name, targetEl) {
   const n = String(name || '');
   if (n.startsWith('--')) return uiiResetVarOne(n);
+  if (!uiiState.info && !targetEl) return false;
   // A field that writes several properties (the border sides) lists them all.
-  return uiiState.info ? n.split(',').map((p) => uiiResetProp(uiiState.info.el, p)).some(Boolean) : false;
+  return uiiResetPropsBatch(uiiResetTargets(targetEl), n.split(','), false);
 }
 
 // A key is live only while its own value is changed, so a panel of keys reads
@@ -4409,11 +4563,16 @@ function uiiResetValue(name) {
 function uiiSyncResetKeys() {
   const S = uiiState, P = S.panel;
   if (!P || !P.body || !S.info) return;
-  const e = uiiEditsFor(S.info.el, false);
   for (const b of P.body.querySelectorAll('.rs')) {
     const n = b.dataset.prop;
     if (!n) continue;
-    b.disabled = n.startsWith('--') ? !uiiVarEdits.has(n) : !(e && n.split(',').some((p) => p in e.props));
+    if (n.startsWith('--')) { b.disabled = !uiiVarEdits.has(n); continue; }
+    const props = n.split(',');
+    const targets = uiiResetTargets(b.uiiTarget);
+    b.disabled = !targets.some((el) => {
+      const e = uiiEditsFor(el, false);
+      return e && props.some((p) => p in e.props);
+    });
   }
 }
 
@@ -4670,8 +4829,8 @@ function uiiWriteEl(info, prop) {
 // (nothing to factor). Cached per selection; costs one rule match per ancestor
 // climbed, so it only runs for a text property with no rule of its own.
 function uiiVarOwner(el, prop) {
-  if (!UII_TEXT_PROPS.includes(prop) || uiiAnyDecl(el, prop, Boolean)) return null;
   const I = uiiState.info;
+  if (!I || !UII_TEXT_PROPS.includes(prop) || uiiAnyDecl(el, prop, Boolean)) return null;
   if (!I.ownerCache) I.ownerCache = new Map();
   let m = I.ownerCache.get(el);
   if (!m) I.ownerCache.set(el, (m = new Map()));
@@ -4752,9 +4911,10 @@ function uiiSetInner(info, prop, value) {
   }
 }
 
-// Matched rules of `el`, cached per selection.
+// Matched rules of `el`, cached per selection (or fresh when nothing is pinned).
 function uiiRulesOf(el) {
   const I = uiiState.info;
+  if (!I) return uiiMatchedRules(el, uiiState.all || (uiiState.all = uiiAllRules()));
   if (!I.ruleCache) I.ruleCache = new Map();
   if (!I.ruleCache.has(el)) I.ruleCache.set(el, el === I.el ? I.rules : uiiMatchedRules(el, I.all));
   return I.ruleCache.get(el);
@@ -4815,7 +4975,47 @@ function uiiVarFactor(el, value, px) {
 
 // Values no real stylesheet uses, so a computed change proves the rule wins.
 const UII_PROBE = { color: 'rgb(1, 2, 3)', 'background-color': 'rgb(1, 2, 3)', 'font-family': 'uii-probe',
-  'font-weight': '137', 'text-align': 'justify', border: '7px dotted rgb(1, 2, 3)' };
+  'font-weight': '137', 'text-align': 'justify', border: '7px dotted rgb(1, 2, 3)',
+  opacity: '0.1234', 'z-index': '98765', 'box-shadow': '1px 1px 1px rgb(1, 2, 3)', 'text-shadow': '1px 1px 1px rgb(1, 2, 3)' };
+// Distinct keyword pairs for common non-length properties: whichever differs from `before`.
+const UII_PROBE_PAIR = {
+  display: ['inline', 'block'], position: ['relative', 'absolute'], visibility: ['hidden', 'visible'],
+  overflow: ['scroll', 'hidden'], 'overflow-x': ['scroll', 'hidden'], 'overflow-y': ['scroll', 'hidden'],
+  cursor: ['crosshair', 'wait'], 'text-align': ['right', 'center'], 'white-space': ['pre', 'nowrap'],
+  'text-transform': ['uppercase', 'lowercase'], 'font-style': ['italic', 'normal'],
+  'box-sizing': ['content-box', 'border-box'], 'pointer-events': ['none', 'auto'],
+  'flex-direction': ['column', 'row'], 'justify-content': ['flex-end', 'center'],
+  'align-items': ['flex-end', 'center'], 'text-decoration-line': ['underline', 'line-through'],
+};
+const UII_BORDER_STYLE_PROBES = ['dotted', 'dashed', 'double', 'groove', 'ridge', 'inset', 'outset', 'solid'];
+
+function uiiDeclPriority(style, prop) {
+  const p = style.getPropertyPriority(prop);
+  if (p) return p;
+  const sh = UII_COLOR_SHORTHAND[prop];
+  if (sh) {
+    const sp = style.getPropertyPriority(sh);
+    if (sp) return sp;
+    if (new RegExp('(?:^|;)\\s*' + sh + '\\s*:[^;]*!important', 'i').test(style.cssText)) return 'important';
+  }
+  return '';
+}
+
+function uiiPickProbe(prop, before) {
+  if (/(?:^|-)style$/.test(prop) && /^(?:border|outline)/.test(prop)) {
+    return UII_BORDER_STYLE_PROBES.find((v) => v !== before) || 'dotted';
+  }
+  const pair = UII_PROBE_PAIR[prop];
+  if (pair) return pair[0] === before ? pair[1] : pair[0];
+  if (prop in UII_PROBE) return UII_PROBE[prop];
+  if (/color$/.test(prop)) return 'rgb(1, 2, 3)';
+  if (typeof CSS !== 'undefined' && CSS.supports) {
+    if (CSS.supports(prop, '1234.5px')) return '1234.5px';
+    if (CSS.supports(prop, 'rgb(1, 2, 3)')) return 'rgb(1, 2, 3)';
+    return null;
+  }
+  return '1234.5px';
+}
 
 // {file, selector, value, style} of the matched rule that really sets `prop`
 // on `el`, or null when none does (the value is inherited). Sheet order is
@@ -4825,6 +5025,7 @@ const UII_PROBE = { color: 'rgb(1, 2, 3)', 'background-color': 'rgb(1, 2, 3)', '
 // Cached per selection.
 function uiiRuleDecl(el, prop) {
   const I = uiiState.info;
+  if (!I) return uiiFindDecl(el, prop);
   if (!I.declCache) I.declCache = new Map();
   let m = I.declCache.get(el);
   if (!m) I.declCache.set(el, (m = new Map()));
@@ -4841,18 +5042,12 @@ function uiiLastSeg(selector) {
 function uiiFindDecl(el, prop) {
   const rules = uiiRulesOf(el);
   const sets = rules.filter((r) => r.style && uiiDeclOrShort(r.style, prop));
-  // One matched rule sets it, unconditionally, with no `*` rule beside it
-  // (an `!important` reset could still beat it): nothing can override it,
-  // so it wins without the probe, which restyles the whole page. Not when
-  // the list may be cut (uiiCollect keeps the last 30): a dropped rule counts.
-  const sure = rules.length < 30 && sets.length === 1 && !sets[0].cond && uiiLastSeg(sets[0].selector) !== '*';
+  // One matched rule sets it unconditionally (and no `*` rule sets it either):
+  // nothing can override it, so it wins without probing the whole page.
+  const sure = sets.length === 1 && !sets[0].cond && uiiLastSeg(sets[0].selector) !== '*';
   // Candidates, last in sheet order first. A universal rule — the
   // `* { margin: 0 }` reset — is never an answer: uiiFindEditRule() refuses
-  // to edit one, so finding it is work thrown away. Probing it is also the
-  // most expensive probe there is: the sentinel lands on every element in
-  // the document, and reading the result back relayouts all of them
-  // (measured: 2 such probes = 82 of the 389 ms one panel render cost on a
-  // 5,000-element page).
+  // to edit one, so finding it is work thrown away.
   const cands = sets.filter((r) => uiiLastSeg(r.selector) !== '*').reverse();
   const out = (r) => ({ file: r.file.split('/').pop(), selector: r.selector, value: uiiDeclOrShort(r.style, prop), style: r.style });
   if (sure) return out(cands[0]);
@@ -4864,24 +5059,24 @@ function uiiFindDecl(el, prop) {
 }
 
 // Sentinel number i for `prop`, distinct per i; null where a property has too
-// few values to tell rules apart (text-align).
+// few values to tell rules apart (falls back to uiiWins).
 function uiiProbeVal(prop, i) {
-  if (prop === 'text-align') return null;
+  if (prop in UII_PROBE_PAIR) return null;
+  if (/(?:^|-)style$/.test(prop) && /^(?:border|outline)/.test(prop)) return UII_BORDER_STYLE_PROBES[i] || null;
   if (prop === 'font-weight') return String(137 + i);
   if (prop === 'font-family') return 'uii-probe-' + i;
+  if (prop === 'opacity') return (0.123 + i * 0.001).toFixed(4);
+  if (prop === 'z-index') return String(98765 + i);
+  if (prop === 'box-shadow' || prop === 'text-shadow') return i + 'px 1px 1px rgb(1, 2, 3)';
   if (prop === 'border') return '7px dotted rgb(1, 2, ' + (3 + i) + ')';
   if (/color$/.test(prop)) return 'rgb(1, 2, ' + (3 + i) + ')';
+  if (typeof CSS !== 'undefined' && CSS.supports && !CSS.supports(prop, '1234.5px')) return null;
   return (1234.5 + i) + 'px';
 }
 
 // uiiWins for every candidate in one go: each gets its own sentinel, the
 // element is read once, and the sentinel that shows names the winner — one
 // page restyle instead of one per rule (~110 ms each on 60,000 elements).
-// false when the value did not move at all: the winner is none of them (a
-// rule past the 30 kept, an `!important` `*`), which is what probing rule by
-// rule would also conclude, one restyle per rule later. null when it moved to
-// none of the sentinels (max-width clamping a width, say): the caller falls
-// back to probing rule by rule.
 function uiiProbeAll(el, prop, cands) {
   const s = uiiState.scratch;
   if (!s || cands.length > 200) return null;
@@ -4893,14 +5088,17 @@ function uiiProbeAll(el, prop, cands) {
   s.style.removeProperty(prop);
   if (new Set(want).size !== want.length) return null;
   const iv = el.style.getPropertyValue(prop), ip = el.style.getPropertyPriority(prop);
-  if (iv) el.style.removeProperty(prop);
-  const before = getComputedStyle(el).getPropertyValue(prop);
-  // Put back by whole cssText, for the reason uiiWins gives.
   const texts = cands.map((r) => r.style.cssText);
-  cands.forEach((r, i) => r.style.setProperty(prop, vals[i], r.style.getPropertyPriority(prop)));
-  const got = getComputedStyle(el).getPropertyValue(prop);
-  cands.forEach((r, i) => { r.style.cssText = texts[i]; });
-  if (iv) el.style.setProperty(prop, iv, ip);
+  let before, got;
+  try {
+    if (iv) el.style.removeProperty(prop);
+    before = getComputedStyle(el).getPropertyValue(prop);
+    cands.forEach((r, i) => r.style.setProperty(prop, vals[i], uiiDeclPriority(r.style, prop)));
+    got = getComputedStyle(el).getPropertyValue(prop);
+  } finally {
+    cands.forEach((r, i) => { r.style.cssText = texts[i]; });
+    if (iv) el.style.setProperty(prop, iv, ip);
+  }
   const i = want.indexOf(got);
   return i >= 0 ? cands[i] : got === before ? false : null;
 }
@@ -4908,31 +5106,31 @@ function uiiProbeAll(el, prop, cands) {
 // Would `prop` in this rule decide the element's value? Set a sentinel, see
 // if the computed value moves, put everything back (the element's own inline
 // value is lifted meanwhile, or it would always win).
-// The rule is put back by its whole cssText, never property by property: a
-// rule that paints through a shorthand ("background: color-mix(…)") reports
-// an empty background-color longhand, so removing the sentinel would take the
-// color out of the shorthand with it and leave the page quietly restyled by
-// a probe that was only meant to read.
 function uiiWins(el, prop, style) {
   const iv = el.style.getPropertyValue(prop), ip = el.style.getPropertyPriority(prop);
-  if (iv) el.style.removeProperty(prop);
-  const before = getComputedStyle(el).getPropertyValue(prop);
   const text = style.cssText;
-  style.setProperty(prop, UII_PROBE[prop] || '1234.5px', style.getPropertyPriority(prop));
-  const win = getComputedStyle(el).getPropertyValue(prop) !== before;
-  style.cssText = text;
-  if (iv) el.style.setProperty(prop, iv, ip);
-  return win;
+  try {
+    if (iv) el.style.removeProperty(prop);
+    const before = getComputedStyle(el).getPropertyValue(prop);
+    const probe = uiiPickProbe(prop, before);
+    if (probe !== null) {
+      style.setProperty(prop, probe, uiiDeclPriority(style, prop));
+    } else {
+      // Arbitrary non-length keyword property: temporarily removing it proves it wins.
+      style.removeProperty(prop);
+      if (UII_COLOR_SHORTHAND[prop]) style.removeProperty(UII_COLOR_SHORTHAND[prop]);
+    }
+    return getComputedStyle(el).getPropertyValue(prop) !== before;
+  } finally {
+    style.cssText = text;
+    if (iv) el.style.setProperty(prop, iv, ip);
+  }
 }
 
-// Where an edit lands, cached per selection. The rule that sets the value
-// today, unless it is broad — its last part is a bare tag, like `#grid td` —
-// and a rule naming the element's own class or id would win if given the
-// line: then that one, as an `add`. Never `*`: editing it would move every
-// element on the page — uiiFindDecl skips universal rules before they reach
-// here, and the `*` arms below keep that true for a hand-made call.
+// Where an edit lands, cached per selection.
 function uiiEditRule(el, prop) {
   const I = uiiState.info;
+  if (!I) return uiiFindEditRule(el, prop);
   if (!I.declCache) I.declCache = new Map();
   let m = I.declCache.get(el);
   if (!m) I.declCache.set(el, (m = new Map()));
@@ -4995,11 +5193,16 @@ function uiiChangeDecl(el, c) {
 }
 
 // Matched rules whose last part names this element's id or one of its
-// classes — `.grid-task`, not `td` or `*` — last in sheet order first.
+// classes — `.grid-task`, not `td`, `*`, or `:not(.other)` — last in sheet order first.
 function uiiOwnRules(el) {
+  const hasTok = (seg, prefix, raw) => {
+    const esc = CSS.escape(raw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('\\' + prefix + esc + '(?![\\w-]|\\\\)').test(seg);
+  };
+  const cls = uiiClasses(el);
   return uiiRulesOf(el).filter((r) => {
-    const last = uiiLastSeg(r.selector);
-    return (el.id && last.includes('#' + el.id)) || [...el.classList].some((c) => last.includes('.' + c));
+    const last = uiiLastSeg(r.selector).replace(/:not\([^)]*\)/g, '');
+    return (el.id && hasTok(last, '#', el.id)) || cls.some((c) => hasTok(last, '.', c));
   }).reverse();
 }
 
@@ -5411,6 +5614,8 @@ function uiiDestroyColorPicker() {
   if (uiiCp) uiiCp.destroy();
   uiiCp = uiiCpUse = uiiCpFormula = null;
   uiiCpKind = '';
+  delete uiiCpPair.text;
+  delete uiiCpPair.background;
 }
 
 /* ================= live editing: color fields =================
@@ -5609,7 +5814,7 @@ function uiiColorField(info, label, prop, own, compact) {
     return e && prop in e.props ? e.props[prop] : uiiToHex(getComputedStyle(info.el).getPropertyValue(prop));
   };
   const wrap = uiiEl('span', 'nf');
-  const pick = uiiColorSwatch('#000000', (v) => write(v), UII_PAIR_SLOT[prop], () => uiiDeclared(target, prop)); // write is defined below, used on click
+  const pick = uiiColorSwatch('#000000', (v) => write(v), compact ? null : UII_PAIR_SLOT[prop], () => uiiDeclared(target, prop)); // write is defined below, used on click
   const box = uiiEl('input');
   box.spellcheck = false;
   const named = uiiColorVarOf(target, prop);
@@ -5709,7 +5914,7 @@ function uiiPageVars(all) {
 
 // The hex of a value that is a color, '' when it is not one.
 function uiiRowHex(value) {
-  const rgb = value && value.length <= 40 ? uiiNormColor(value) : null; // shadows, font stacks: never a color
+  const rgb = value && value.length <= 120 ? uiiNormColor(value) : null; // giant gradients / data URIs: never a color
   return rgb ? uiiToHex(rgb) : '';
 }
 
@@ -5812,14 +6017,20 @@ const UII_COLOR_PROP = /(^|-)color$|^(background|border(-(top|right|bottom|left)
 // list naming two states lands in the first one.
 function uiiStateDecls(all) {
   const groups = new Map(UII_STATES.map(([label]) => [label, []]));
-  for (const { rule, file } of all) {
-    const st = UII_STATES.find(([, re]) => re.test(rule.selectorText));
+  for (const { rule, file, selectorText } of all) {
+    const sel = selectorText || rule.selectorText;
+    const st = UII_STATES.find(([, re]) => re.test(sel));
     if (!st) continue;
-    for (const [, prop, raw] of rule.style.cssText.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) {
-      const pri = /!important\s*$/.test(raw) ? 'important' : '';
-      const value = raw.replace(/\s*!important\s*$/, '').trim();
+    for (const part of uiiSplitDecls(rule.style.cssText)) {
+      const i = part.indexOf(':');
+      if (i < 0) continue;
+      const prop = part.slice(0, i).trim();
+      const raw = part.slice(i + 1).trim();
+      if (!/^-{0,2}[a-z][\w-]*$/i.test(prop) || !raw) continue;
+      const pri = /!important\s*$/i.test(raw) ? 'important' : '';
+      const value = raw.replace(/\s*!important\s*$/i, '').trim();
       if (prop.startsWith('--') ? !uiiRowHex(value) : !UII_COLOR_PROP.test(prop)) continue;
-      groups.get(st[0]).push({ style: rule.style, prop, pri, value, file, selector: rule.selectorText });
+      groups.get(st[0]).push({ style: rule.style, prop, pri, value, file, selector: sel });
     }
   }
   return [...groups].filter(([, rows]) => rows.length);
@@ -5862,7 +6073,8 @@ async function uiiImportVars() {
   try { text = await navigator.clipboard.readText(); } catch (_) { /* refused */ }
   if (!text || !text.includes('--')) text = prompt('Paste the palette (--name: value; …)');
   if (!text) return;
-  const pairs = [...text.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)];
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  const pairs = [...clean.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)];
   if (!pairs.length) { uiiFlash('No --variables found'); return; }
   uiiUndoBegin();
   try { for (const [, name, value] of pairs) uiiVarApply(name, value.trim(), document.documentElement); }
@@ -5956,12 +6168,10 @@ function uiiInheritedProps(info, own) {
 function uiiDeclList(style) {
   const text = uiiRuleText.get(style) || style.cssText || '';
   const out = [];
-  for (const part of text.split(';')) {
+  for (const part of uiiSplitDecls(text)) {
     const i = part.indexOf(':');
     const name = i < 0 ? '' : part.slice(0, i).trim();
     const value = i < 0 ? '' : part.slice(i + 1).trim();
-    // A ';' inside a value (a data: URI) splits a declaration in two; the
-    // halves have no property name and drop out here.
     if (/^-{0,2}[a-z][\w-]*$/i.test(name) && value) out.push({ name, value });
   }
   return out;
@@ -6149,7 +6359,7 @@ function uiiFld(label, control, props, el) {
     // rewrites (uiiNumField). One line either way, so nothing shifts when a
     // value is edited and the key lights up.
     const lw = uiiEl('div', 'lw');
-    lw.append(uiiResetKey([].concat(props).join(',')), lab);
+    lw.append(uiiResetKey([].concat(props).join(','), el), lab);
     f.append(lw, control);
   } else f.append(lab, control);
   const fm = el && props && uiiDeclared(el, [].concat(props)[0]);
@@ -6167,16 +6377,17 @@ function uiiFld(label, control, props, el) {
 // The ↺ that leads a control: put back the one value that control writes.
 // Dim until that value is actually changed — an always-live key reads as an
 // action worth taking on every untouched row.
-function uiiResetKey(name) {
+function uiiResetKey(name, targetEl) {
   const b = uiiEl('button', 'rs', '↺');
   b.type = 'button';
   b.dataset.prop = name;
+  b.uiiTarget = targetEl || null;
   b.setAttribute('data-ui', 'reset-' + uiiSlug(name));
   b.title = 'Reset ' + name + ' — put back what the page had';
   b.disabled = true;
   // A press here must not also start the label's scrub drag or reach the tree.
   b.addEventListener('mousedown', (e) => e.stopPropagation());
-  b.addEventListener('click', (e) => { e.stopPropagation(); uiiResetValue(name); });
+  b.addEventListener('click', (e) => { e.stopPropagation(); uiiResetValue(name, targetEl); });
   return b;
 }
 
@@ -6222,9 +6433,9 @@ function uiiBorderCard(info) {
   box.addEventListener('change', () => {
     const typed = box.value.trim(); // before the resets below refresh this box
     // The shorthand speaks for every side: longhand edits made before it are void.
-    const sides = ['top', 'right', 'bottom', 'left'], e = uiiEditsFor(el, false);
-    for (const p of ['border-color'].concat(...sides.map((x) => ['width', 'style', 'color'].map((k) => 'border-' + x + '-' + k))))
-      if (e && p in e.props) uiiResetProp(el, p);
+    const allSides = ['top', 'right', 'bottom', 'left'];
+    const longhands = ['border-color'].concat(...allSides.map((x) => ['width', 'style', 'color'].map((k) => 'border-' + x + '-' + k)));
+    if (uiiResetPropsBatch([el], longhands, true)) uiiSyncRules();
     uiiSet(uiiState.info, 'border', typed);
     const old = uiiState.panel.borderCard;
     uiiCloseColorPicker();
@@ -6450,7 +6661,7 @@ function uiiUndoRunVar(e) {
 
 // An element the undo emptied is no longer an edited element — unless a text
 // child still carries an edit of its own, which only this entry can reach.
-function uiiUndoDrop(el, ed) {
+function uiiUndoPruneEl(el, ed) {
   if (!ed || Object.keys(ed.props).length || ed.text) return;
   if (ed.kids && [...ed.kids].some((k) => k !== el && uiiEditsFor(k, false))) return;
   uiiState.edits.delete(el);
@@ -6468,7 +6679,7 @@ function uiiUndoRun(e) {
     if (e.inline) e.el.style.setProperty(e.prop, e.inline, e.pri);
     else e.el.style.removeProperty(e.prop);
   }
-  uiiUndoDrop(e.el, ed);
+  uiiUndoPruneEl(e.el, ed);
 }
 
 // A step that would put back a value nobody is editing any more describes a
@@ -6555,7 +6766,7 @@ function uiiTreeIsControl(el) {
 }
 
 function uiiTreeTag(el) {
-  const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean) : [];
+  const cls = uiiClasses(el);
   return '<' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')
     + (cls.length ? '.' + cls.slice(0, 2).join('.') : '') + '>';
 }
@@ -6878,19 +7089,27 @@ function uiiBuildPanel(sh) {
 function uiiDrag(handle, box) {
   let sx = 0, sy = 0, ox = 0, oy = 0;
   const move = (e) => {
-    box.style.left = Math.max(0, ox + e.clientX - sx) + 'px';
-    box.style.top = Math.max(0, oy + e.clientY - sy) + 'px';
+    const maxL = Math.max(0, window.innerWidth - 60);
+    const maxT = Math.max(0, window.innerHeight - 36);
+    box.style.left = Math.max(0, Math.min(maxL, ox + e.clientX - sx)) + 'px';
+    box.style.top = Math.max(0, Math.min(maxT, oy + e.clientY - sy)) + 'px';
     box.style.right = 'auto';
   };
   // Capture phase: the overlay stops propagation of mouseup outside the panel,
   // and only same-node capture listeners still run after that.
-  const up = () => { window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true); };
+  const up = () => {
+    window.removeEventListener('mousemove', move, true);
+    window.removeEventListener('mouseup', up, true);
+    window.removeEventListener('blur', up);
+  };
+  if (uiiState.cleanups) uiiState.cleanups.push(up);
   handle.addEventListener('mousedown', (e) => {
     if (e.target.tagName === 'BUTTON') return;
     const r = box.getBoundingClientRect();
     sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
     window.addEventListener('mousemove', move, true);
     window.addEventListener('mouseup', up, true);
+    window.addEventListener('blur', up);
     e.preventDefault();
   });
 }
@@ -6914,13 +7133,19 @@ function uiiResize(box) {
     // A height set by hand replaces the fit-to-content one (CSS max-height).
     if (/[ns]/.test(dir)) Object.assign(box.style, { height: bottom - top + 'px', maxHeight: 'none' });
   };
-  const up = () => { window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', up, true); };
+  const up = () => {
+    window.removeEventListener('mousemove', move, true);
+    window.removeEventListener('mouseup', up, true);
+    window.removeEventListener('blur', up);
+  };
+  if (uiiState.cleanups) uiiState.cleanups.push(up);
   for (const d of UII_EDGES) {
     const g = uiiEl('div', 'grip ' + d, undefined, 'resize-' + d);
     g.addEventListener('mousedown', (e) => {
       dir = d; sx = e.clientX; sy = e.clientY; r0 = box.getBoundingClientRect();
       window.addEventListener('mousemove', move, true);
       window.addEventListener('mouseup', up, true);
+      window.addEventListener('blur', up);
       e.preventDefault();
     });
     box.appendChild(g);
@@ -7072,7 +7297,9 @@ function uiiAutoId(sh) {
     }
   };
   run();
-  new MutationObserver(run).observe(sh, { childList: true, subtree: true });
+  const mo = new MutationObserver(run);
+  mo.observe(sh, { childList: true, subtree: true });
+  return () => mo.disconnect();
 }
 
 /* ================= keyboard =================
@@ -7292,11 +7519,12 @@ function uiiAutoCopySave() {
 const uiiState = {
   similar: true,  // edits also rewrite the CSS rule (see editrules.js)
   autoCopy: uiiAutoCopySaved(), // every plain click also copies the Copy ID line (see uiiOnClick)
-  opts: null, selList: '', on: false, bound: false,
+  opts: Object.assign({}, UII_DEFAULTS), selList: UII_DEFAULTS.selectors.join(','), on: false, bound: false,
   host: null, shadow: null, layer: null, hoverBox: null, tip: null,
   badge: null, scratch: null, panel: null, boxes: [], raf: 0, mo: null,
   hovered: null, selected: null, info: null, key: null, sources: null,
-  mgBox: null, pdBox: null, spv: null, badgeTimer: 0, ptrToast: null, ptrTimer: 0, badgeHtml: '', peek: false,
+  mgBox: null, pdBox: null, spv: null, badgeTimer: 0, ptrToast: null, ptrTimer: 0, hintTimer: 0, badgeHtml: '', peek: false,
+  varsMode: false, treeHover: false, downInPanel: false,
   picks: [], pickBoxes: [], pickSeq: 0,  // Shift+click list: [{el, ready}] and its numbered boxes
   mx: 0, my: 0, pos: false,  // last pointer position, tracked while bound (see uiiTrackPointer)
 };
@@ -7307,7 +7535,7 @@ const UII_BADGE_MS = 2000;
 
 function uiiEnable() {
   const S = uiiState;
-  if (S.on) return;
+  if (S.on || !document.body) return;
   S.on = true;
   uiiMount();
   uiiBindEvents();
@@ -7324,6 +7552,8 @@ function uiiDisable() {
   if (!S.on) return;
   S.on = false;
   clearTimeout(S.badgeTimer);
+  clearTimeout(S.ptrTimer);
+  clearTimeout(S.hintTimer);
   uiiCloseVarList();
   uiiCloseColorPicker();
   uiiUnbindEvents();
@@ -7334,7 +7564,8 @@ function uiiDisable() {
   uiiUnmount();
   S.hovered = S.selected = S.info = null;
   S.picks = [];
-  S.peek = false;
+  S.peek = S.varsMode = S.treeHover = S.downInPanel = S.holding = S.drawLater = false;
+  S.ruleLater = null;
   if (typeof S.opts.onToggle === 'function') S.opts.onToggle(false);
 }
 
@@ -7366,6 +7597,16 @@ function uiiDestroy() {
     window.removeEventListener('mousemove', uiiTrackPointer, true);
   }
   uiiState.bound = false;
+  uiiState.sources = null;
+  uiiState.all = null;
+  if (uiiState.edits) uiiState.edits.clear();
+  uiiState.edits = null;
+  uiiVarEdits.clear();
+  uiiRuleOrig.clear();
+  uiiRuleText.clear();
+  delete uiiCpPair.text;
+  delete uiiCpPair.background;
+  uiiUndoClear();
 }
 
 const uiiApi = {

@@ -50,8 +50,8 @@ function uiiWriteEl(info, prop) {
 // (nothing to factor). Cached per selection; costs one rule match per ancestor
 // climbed, so it only runs for a text property with no rule of its own.
 function uiiVarOwner(el, prop) {
-  if (!UII_TEXT_PROPS.includes(prop) || uiiAnyDecl(el, prop, Boolean)) return null;
   const I = uiiState.info;
+  if (!I || !UII_TEXT_PROPS.includes(prop) || uiiAnyDecl(el, prop, Boolean)) return null;
   if (!I.ownerCache) I.ownerCache = new Map();
   let m = I.ownerCache.get(el);
   if (!m) I.ownerCache.set(el, (m = new Map()));
@@ -132,9 +132,10 @@ function uiiSetInner(info, prop, value) {
   }
 }
 
-// Matched rules of `el`, cached per selection.
+// Matched rules of `el`, cached per selection (or fresh when nothing is pinned).
 function uiiRulesOf(el) {
   const I = uiiState.info;
+  if (!I) return uiiMatchedRules(el, uiiState.all || (uiiState.all = uiiAllRules()));
   if (!I.ruleCache) I.ruleCache = new Map();
   if (!I.ruleCache.has(el)) I.ruleCache.set(el, el === I.el ? I.rules : uiiMatchedRules(el, I.all));
   return I.ruleCache.get(el);

@@ -3,15 +3,28 @@
    visual piece the inspector draws. What happens when the pointer moves over
    them is events.js; the padding and margin bands are spacing.js. */
 
+function uiiAttachStyles(sh, css) {
+  // Prefer Constructable Stylesheets to avoid inline <style> blocks under strict CSP.
+  if (typeof CSSStyleSheet !== 'undefined' && 'replaceSync' in CSSStyleSheet.prototype && 'adoptedStyleSheets' in sh) {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      sh.adoptedStyleSheets = [sheet];
+      return;
+    } catch (_) { /* fall back to <style> */ }
+  }
+  const style = document.createElement('style');
+  style.textContent = css;
+  sh.appendChild(style);
+}
+
 function uiiMount() {
   const S = uiiState;
   if (S.host) return;
   const host = document.createElement('div');
   host.setAttribute('data-uii', '');
   const sh = host.attachShadow({ mode: 'open' });
-  const style = document.createElement('style');
-  style.textContent = UII_CSS + UII_CSS2 + UII_CP_CSS + UII_CP_TWEAKS;
-  sh.appendChild(style);
+  uiiAttachStyles(sh, UII_CSS + UII_CSS2 + UII_CP_CSS + UII_CP_TWEAKS);
   const mk = (cls) => { const d = document.createElement('div'); d.className = cls; sh.appendChild(d); return d; };
   S.layer = mk('layer');
   S.hoverBox = mk('hover');
@@ -26,13 +39,16 @@ function uiiMount() {
   S.ptrToast = mk('ptrtoast off');
   S.scratch = mk('scratch');
   S.scratch.style.display = 'none';
+  S.cleanups = [];
   uiiBuildPanel(sh);
-  Bounce.attach(sh, 'button'); // every key in the panel and its popups
-  // A 13px tick box needs a deep dip to be seen, and its label is the bigger target.
-  Bounce.attach(sh, 'label.sim', { scale: 0.65, over: 0.3, to: (l) => l.querySelector('input[type=checkbox]') });
-  Bounce.attach(sh, '.nf, .tf, .txt', { scale: 0.97, over: 0.02 }); // the type-in fields
-  Bounce.attach(sh, '.tr', { scale: 0.97, over: 0.02 }); // DOM-tree rows: full width, so a shallow dip
-  uiiAutoId(sh);
+  S.cleanups.push(
+    Bounce.attach(sh, 'button'), // every key in the panel and its popups
+    // A 13px tick box needs a deep dip to be seen, and its label is the bigger target.
+    Bounce.attach(sh, 'label.sim', { scale: 0.65, over: 0.3, to: (l) => l.querySelector('input[type=checkbox]') }),
+    Bounce.attach(sh, '.nf, .tf, .txt', { scale: 0.97, over: 0.02 }), // the type-in fields
+    Bounce.attach(sh, '.tr', { scale: 0.97, over: 0.02 }), // DOM-tree rows: full width, so a shallow dip
+    uiiAutoId(sh),
+  );
   document.documentElement.appendChild(host);
   S.host = host;
   S.shadow = sh;
@@ -41,6 +57,10 @@ function uiiMount() {
 function uiiUnmount() {
   const S = uiiState;
   uiiDestroyColorPicker(); // its mount dies with the host
+  if (S.cleanups) {
+    for (const fn of S.cleanups) try { fn(); } catch (_) {}
+    S.cleanups = null;
+  }
   if (S.host) S.host.remove();
   S.host = S.shadow = S.layer = S.hoverBox = S.tip = S.badge = S.scratch = S.panel = null;
   S.mgBox = S.pdBox = S.spv = S.ptrToast = null;
@@ -97,7 +117,9 @@ function uiiControls() {
   const S = uiiState;
   const vw = window.innerWidth, vh = window.innerHeight;
   const out = [];
-  const all = document.querySelectorAll(S.selList);
+  if (!S.selList) return out;
+  let all;
+  try { all = document.querySelectorAll(S.selList); } catch (err) { return out; }
   const t0 = performance.now();
   const covered = uiiOcclusion();
   for (const el of all) {

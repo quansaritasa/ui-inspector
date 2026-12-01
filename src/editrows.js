@@ -76,9 +76,9 @@ function uiiResetOne(el) {
 function uiiResetEl(el) {
   const e = uiiEditsFor(el, false);
   if (!e) return false;
-  for (const k of e.kids || []) uiiResetOne(k);
+  for (const k of e.kids || []) { uiiResetOne(k); uiiUndoForget(k); }
   uiiResetOne(el);
-  // Steps that would put this element back describe a world that is gone.
+  // Steps that would put this element (or its edited text children) back describe a world that is gone.
   uiiUndoForget(el);
   uiiSyncRules();
   uiiRefreshChanges();
@@ -98,17 +98,18 @@ function uiiRestoreProp(el, e, prop) {
   const probe = document.createElement('div');
   if (e.orig) probe.setAttribute('style', e.orig);
   const had = probe.style.getPropertyValue(prop);
+  const sh = UII_COLOR_SHORTHAND[prop];
+  const hadSh = !had && sh && probe.style.getPropertyValue(sh);
   if (had) el.style.setProperty(prop, had, probe.style.getPropertyPriority(prop));
+  else if (hadSh) el.style.setProperty(sh, hadSh, probe.style.getPropertyPriority(sh));
   else el.style.removeProperty(prop);
   // Nothing left inline: drop the empty attribute the property removal leaves,
   // or the element reads as styled when it is not.
   if (!el.style.length) el.removeAttribute('style');
 }
 
-// ONE value of ONE element: the ↺ in front of a field or a Declared row. The
-// tree's ↺ takes the whole element, the header's every element plus the
-// variables — this is the smaller undo, for the number that was just wrong.
-function uiiResetProp(el, prop) {
+// Reset one property on one element without re-syncing rules or re-rendering.
+function uiiResetPropOne(el, prop) {
   const e = uiiEditsFor(el, false);
   if (!e || !(prop in e.props)) return false;
   uiiRestoreProp(el, e, prop);
@@ -116,11 +117,29 @@ function uiiResetProp(el, prop) {
   const kids = e.kids ? [...e.kids].filter((k) => k !== el && uiiEditsFor(k, false)) : [];
   if (!Object.keys(e.props).length && !e.text && !kids.length) uiiState.edits.delete(el);
   uiiUndoForget(el, prop);
+  return true;
+}
+
+// Reset multiple properties on one or more elements in a single rule/UI pass.
+function uiiResetPropsBatch(els, props, silent) {
+  const list = [].concat(els).filter(Boolean);
+  let changed = false;
+  for (const el of list) {
+    for (const p of props) if (uiiResetPropOne(el, p)) changed = true;
+  }
+  if (!changed || silent) return changed;
   uiiSyncRules();
   uiiRefreshChanges();
   if (uiiState.info) uiiSelect(uiiState.info.el);
   uiiScheduleDraw();
   return true;
+}
+
+// ONE value of ONE element: the ↺ in front of a field or a Declared row. The
+// tree's ↺ takes the whole element, the header's every element plus the
+// variables — this is the smaller undo, for the number that was just wrong.
+function uiiResetProp(el, prop) {
+  return uiiResetPropsBatch([el], [prop], false);
 }
 
 // The same for a variable, which belongs to no element: it is declared in a
@@ -140,13 +159,28 @@ function uiiResetVarOne(name) {
   return true;
 }
 
+// Elements a field's ↺ key may have written to: the pinned element, any text
+// child uiiSetInner reached (e.kids), and an explicit field target (e.g. painter).
+function uiiResetTargets(targetEl) {
+  const out = new Set();
+  const root = uiiState.info && uiiState.info.el;
+  if (root) {
+    out.add(root);
+    const he = uiiEditsFor(root, false);
+    if (he && he.kids) for (const k of he.kids) out.add(k);
+  }
+  if (targetEl) out.add(targetEl);
+  return [...out];
+}
+
 // One entry point for both: a Declared row's name is either a property or a
 // custom property, and the key in front of it does not care which.
-function uiiResetValue(name) {
+function uiiResetValue(name, targetEl) {
   const n = String(name || '');
   if (n.startsWith('--')) return uiiResetVarOne(n);
+  if (!uiiState.info && !targetEl) return false;
   // A field that writes several properties (the border sides) lists them all.
-  return uiiState.info ? n.split(',').map((p) => uiiResetProp(uiiState.info.el, p)).some(Boolean) : false;
+  return uiiResetPropsBatch(uiiResetTargets(targetEl), n.split(','), false);
 }
 
 // A key is live only while its own value is changed, so a panel of keys reads
@@ -154,11 +188,16 @@ function uiiResetValue(name) {
 function uiiSyncResetKeys() {
   const S = uiiState, P = S.panel;
   if (!P || !P.body || !S.info) return;
-  const e = uiiEditsFor(S.info.el, false);
   for (const b of P.body.querySelectorAll('.rs')) {
     const n = b.dataset.prop;
     if (!n) continue;
-    b.disabled = n.startsWith('--') ? !uiiVarEdits.has(n) : !(e && n.split(',').some((p) => p in e.props));
+    if (n.startsWith('--')) { b.disabled = !uiiVarEdits.has(n); continue; }
+    const props = n.split(',');
+    const targets = uiiResetTargets(b.uiiTarget);
+    b.disabled = !targets.some((el) => {
+      const e = uiiEditsFor(el, false);
+      return e && props.some((p) => p in e.props);
+    });
   }
 }
 

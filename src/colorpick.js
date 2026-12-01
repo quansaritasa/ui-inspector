@@ -136,4 +136,6 @@ function uiiDestroyColorPicker() {
   if (uiiCp) uiiCp.destroy();
   uiiCp = uiiCpUse = uiiCpFormula = null;
   uiiCpKind = '';
+  delete uiiCpPair.text;
+  delete uiiCpPair.background;
 }
