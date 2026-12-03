@@ -14,9 +14,9 @@ version and copy the file into your app:
 
 ```sh
 # npm, straight from GitHub; copy node_modules/ui-inspector/dist/ui-inspector.js
-npm i github:quansaritasa/ui-inspector#v0.19.13
+npm i github:quansaritasa/ui-inspector#v0.19.14
 # or one file, no npm
-curl -fsSL https://raw.githubusercontent.com/quansaritasa/ui-inspector/v0.19.13/dist/ui-inspector.js -o vendor/ui-inspector.js
+curl -fsSL https://raw.githubusercontent.com/quansaritasa/ui-inspector/v0.19.14/dist/ui-inspector.js -o vendor/ui-inspector.js
 ```
 
 Then load it with one script tag:
@@ -24,7 +24,7 @@ Then load it with one script tag:
 ```html
 <script src="vendor/ui-inspector.js"></script>
 <script>
-  UIInspector.init({ shortcut: 'Mod+\\' });
+  UIInspector.init({ shortcut: 'Mod+Shift+Period' });
 </script>
 ```
 
@@ -161,7 +161,7 @@ who served it.
 
 ```js
 UIInspector.init({
-  shortcut: 'Mod+\\',      // 'Ctrl+Shift+I', 'Alt+I', … or null to disable the key
+  shortcut: 'Mod+Shift+Period', // 'Ctrl+Shift+I', 'Alt+I', … or null to disable the key
   selectors: ['button', 'input', 'select', 'textarea', 'a', 'label', 'summary',
               'section', '[role]', '[id]', '[data-ui]', '[contenteditable]'],
   nameAttr: 'data-ui',    // attribute used as the preferred name

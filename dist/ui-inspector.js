@@ -1,4 +1,4 @@
-/*! ui-inspector v0.19.13 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
+/*! ui-inspector v0.19.14 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
  * https://github.com/quansaritasa/ui-inspector  (MIT)
  * Built from src/ by build.js — edit the sources, not this file. */
 (function (global) {
@@ -7705,7 +7705,6 @@ function uiiWalk(dir) {
 function uiiOnKey(e) {
   const S = uiiState;
   if (uiiKeyMatches(e, S.key)) {
-    if (!S.on && uiiInEditable(e.target)) return; // leave the editor's own binding alone
     e.preventDefault();
     e.stopPropagation();
     uiiToggle();
@@ -7823,7 +7822,7 @@ function uiiHintsOff() { uiiHints(false); } // the window lost focus: Alt's keyu
    drive it by hand; destroy() removes everything including the shortcut. */
 
 const UII_DEFAULTS = {
-  shortcut: 'Mod+\\',          // Mod = Cmd on macOS, Ctrl elsewhere; null = no key binding
+  shortcut: 'Mod+Shift+Period', // Mod = Cmd on macOS, Ctrl elsewhere; null = no key binding
   selectors: ['button', 'input', 'select', 'textarea', 'a', 'label', 'summary',
     'section', '[role]', '[id]', '[data-ui]', '[contenteditable]'],
   nameAttr: 'data-ui',        // attribute the app uses to label components

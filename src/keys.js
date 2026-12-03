@@ -57,7 +57,6 @@ function uiiWalk(dir) {
 function uiiOnKey(e) {
   const S = uiiState;
   if (uiiKeyMatches(e, S.key)) {
-    if (!S.on && uiiInEditable(e.target)) return; // leave the editor's own binding alone
     e.preventDefault();
     e.stopPropagation();
     uiiToggle();
