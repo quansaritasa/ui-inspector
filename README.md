@@ -14,9 +14,9 @@ version and copy the file into your app:
 
 ```sh
 # npm, straight from GitHub; copy node_modules/ui-inspector/dist/ui-inspector.js
-npm i github:quansaritasa/ui-inspector#v0.19.15
+npm i github:quansaritasa/ui-inspector#v0.19.16
 # or one file, no npm
-curl -fsSL https://raw.githubusercontent.com/quansaritasa/ui-inspector/v0.19.15/dist/ui-inspector.js -o vendor/ui-inspector.js
+curl -fsSL https://raw.githubusercontent.com/quansaritasa/ui-inspector/v0.19.16/dist/ui-inspector.js -o vendor/ui-inspector.js
 ```
 
 Then load it with one script tag:
@@ -24,7 +24,7 @@ Then load it with one script tag:
 ```html
 <script src="vendor/ui-inspector.js"></script>
 <script>
-  UIInspector.init({ shortcut: 'Mod+Shift+Comma' });
+  UIInspector.init({ shortcut: ['Mod+Shift+Comma', 'Mod+\\'] });
 </script>
 ```
 
@@ -72,7 +72,7 @@ files, and browsers block that fetch from `file://`.
 
 | Action | Result |
 |---|---|
-| `Mod+\` (Cmd on macOS, Ctrl elsewhere) | Toggle inspect mode. Opening it pins whatever the pointer is already on and opens the panel with it, on the right side of the screen, or on the left when the pointer is in the right 40%, so the panel stays off the element being looked at |
+| `Mod+Shift+,` or `Mod+\` (Cmd on macOS, Ctrl elsewhere) | Toggle inspect mode. Opening it pins whatever the pointer is already on and opens the panel with it, on the right side of the screen, or on the left when the pointer is in the right 40%, so the panel stays off the element being looked at |
 | Hover | Red dashed box and a tooltip with the element's name and size |
 | Click | Pin the element (a blue box numbered `1`) and open the details panel |
 | `Mod+click` (Cmd on macOS, Ctrl elsewhere) | Pin the element and copy its **📋 Copy ID** line in one go |
@@ -161,7 +161,7 @@ who served it.
 
 ```js
 UIInspector.init({
-  shortcut: 'Mod+Shift+Comma', // 'Ctrl+Shift+I', 'Alt+I', … or null to disable the key
+  shortcut: ['Mod+Shift+Comma', 'Mod+\\'], // one or several: 'Ctrl+Shift+I', 'Alt+I', … or null to disable the key
   selectors: ['button', 'input', 'select', 'textarea', 'a', 'label', 'summary',
               'section', '[role]', '[id]', '[data-ui]', '[contenteditable]'],
   nameAttr: 'data-ui',    // attribute used as the preferred name

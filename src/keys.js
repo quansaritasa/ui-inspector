@@ -4,9 +4,12 @@
    for panel buttons. Bound once by uiiInit, in capture phase, so the app
    underneath never sees a key the inspector has claimed. */
 
-// "Mod+Shift+/" -> { mod, ctrl, meta, alt, shift, key }
+// "Mod+Shift+/" or ["Mod+Shift+/", "Mod+\\"] -> [{ mod, ctrl, meta, alt, shift, key }]
 function uiiParseShortcut(s) {
-  if (!s) return null;
+  return [].concat(s || []).map(uiiParseOne);
+}
+
+function uiiParseOne(s) {
   const k = { mod: false, ctrl: false, meta: false, alt: false, shift: false, key: '' };
   for (const part of String(s).split('+')) {
     const p = part.trim().toLowerCase();
@@ -20,8 +23,11 @@ function uiiParseShortcut(s) {
   return k;
 }
 
-function uiiKeyMatches(e, k) {
-  if (!k) return false;
+function uiiKeyMatches(e, keys) {
+  return keys.some((k) => uiiOneMatches(e, k));
+}
+
+function uiiOneMatches(e, k) {
   const plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
   const mac = /mac|iphone|ipad/i.test(plat);
   const wantMeta = k.meta || (k.mod && mac);

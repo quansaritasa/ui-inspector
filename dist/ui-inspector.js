@@ -1,4 +1,4 @@
-/*! ui-inspector v0.19.15 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
+/*! ui-inspector v0.19.16 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
  * https://github.com/quansaritasa/ui-inspector  (MIT)
  * Built from src/ by build.js — edit the sources, not this file. */
 (function (global) {
@@ -7652,9 +7652,12 @@ function uiiAutoId(sh) {
    for panel buttons. Bound once by uiiInit, in capture phase, so the app
    underneath never sees a key the inspector has claimed. */
 
-// "Mod+Shift+/" -> { mod, ctrl, meta, alt, shift, key }
+// "Mod+Shift+/" or ["Mod+Shift+/", "Mod+\\"] -> [{ mod, ctrl, meta, alt, shift, key }]
 function uiiParseShortcut(s) {
-  if (!s) return null;
+  return [].concat(s || []).map(uiiParseOne);
+}
+
+function uiiParseOne(s) {
   const k = { mod: false, ctrl: false, meta: false, alt: false, shift: false, key: '' };
   for (const part of String(s).split('+')) {
     const p = part.trim().toLowerCase();
@@ -7668,8 +7671,11 @@ function uiiParseShortcut(s) {
   return k;
 }
 
-function uiiKeyMatches(e, k) {
-  if (!k) return false;
+function uiiKeyMatches(e, keys) {
+  return keys.some((k) => uiiOneMatches(e, k));
+}
+
+function uiiOneMatches(e, k) {
   const plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
   const mac = /mac|iphone|ipad/i.test(plat);
   const wantMeta = k.meta || (k.mod && mac);
@@ -7822,7 +7828,7 @@ function uiiHintsOff() { uiiHints(false); } // the window lost focus: Alt's keyu
    drive it by hand; destroy() removes everything including the shortcut. */
 
 const UII_DEFAULTS = {
-  shortcut: 'Mod+Shift+Comma', // Mod = Cmd on macOS, Ctrl elsewhere; null = no key binding
+  shortcut: ['Mod+Shift+Comma', 'Mod+\\'], // Mod = Cmd on macOS, Ctrl elsewhere; string or array; null = no key binding
   selectors: ['button', 'input', 'select', 'textarea', 'a', 'label', 'summary',
     'section', '[role]', '[id]', '[data-ui]', '[contenteditable]'],
   nameAttr: 'data-ui',        // attribute the app uses to label components
