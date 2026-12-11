@@ -105,19 +105,31 @@ function uiiOnKey(e) {
     uiiKeyAction(e, uiiCopyHoverColor);
     return;
   }
-  // Bare letters only: Cmd/Ctrl+C still copies whatever is selected, in the
-  // panel or on the page. Each is a panel button without the reach — C the
+  // Cmd/Ctrl+C is the same as C, unless text is selected: then it stays the
+  // browser's own copy of that text.
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c'
+    && S.info && !String(window.getSelection() || '')) {
+    uiiKeyAction(e, uiiCopyId);
+    return;
+  }
+  // Bare letters: each is a panel button without the reach — C the
   // Copy ID line, A the Changes box, V the Normal view toggle, P the page
   // variables, T the DOM tree, I the color picker.
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k === 'c' && S.info) uiiKeyAction(e, () => (S.picks.length > 1 ? uiiCopyPicks() : uiiCopy(uiiFormatForAI(S.info))));
+  if (k === 'c' && S.info) uiiKeyAction(e, uiiCopyId);
   else if (k === 'a') uiiKeyAction(e, uiiCopyChanges);
   else if (k === 'm') uiiKeyAction(e, uiiCopyMatch);
   else if (k === 'v') uiiKeyAction(e, uiiPeek);
   else if (k === 'p') uiiKeyAction(e, uiiToggleVars);
   else if (k === 't') uiiKeyAction(e, uiiToggleTree);
   else if (k === 'i' && window.EyeDropper) uiiKeyAction(e, uiiPickColor);
+}
+
+// The Copy ID button's action, on the keyboard.
+function uiiCopyId() {
+  const S = uiiState;
+  if (S.picks.length > 1) uiiCopyPicks(); else uiiCopy(uiiFormatForAI(S.info));
 }
 
 // A single-letter shortcut swallows its key, so the app underneath never
@@ -132,7 +144,7 @@ const UII_HINTS = [
   ['vars-mode', 'P', 'page variables'],
   ['normal-view', 'V', 'normal view'],
   ['color-picker', 'I', 'color picker'],
-  ['copy-id', 'C', 'copy ID'],
+  ['copy-id', 'C / Ctrl/Cmd+C', 'copy ID'],
   ['copy-for-ai', 'A', 'copy all changes'],
   ['match-last', 'M', 'match last pick'],
 ];

@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ORDER = ['styles', 'styles2', 'bounce', 'format', 'matchstyle', 'cssvars', 'sources', 'inspect', 'occlusion', 'overlay', 'toast', 'spacing', 'events', 'editrows', 'editquery', 'editrules', 'edittext', 'editvar', 'editnum', 'editnumslot', 'colorpick', 'editcolor', 'editcolorfield', 'editvars', 'editinherit', 'editprops', 'editcascade', 'editfields', 'content', 'undo', 'tree', 'panelhead', 'panel', 'autoid', 'keys', 'core'];
+const ORDER = ['styles', 'styles2', 'bounce', 'format', 'matchstyle', 'cssvars', 'ruleindex', 'sources', 'inspect', 'occlusion', 'overlay', 'toast', 'spacing', 'events', 'editrows', 'editquery', 'editrules', 'edittext', 'editvar', 'editnum', 'editnumslot', 'colorpick', 'editcolor', 'editcolorfield', 'editvars', 'editinherit', 'editprops', 'editcascade', 'editfields', 'content', 'undo', 'tree', 'panelhead', 'panel', 'autoid', 'keys', 'core'];
 const SRC = path.join(__dirname, 'src');
 const OUT = path.join(__dirname, 'dist', 'ui-inspector.js');
 const pkg = require('./package.json');

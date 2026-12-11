@@ -1,11 +1,73 @@
+<div align="center">
+
 # ui-inspector
 
-A tiny, dependency-free overlay for any web page or Electron renderer. Press a
-shortcut, and every control on screen gets a colored outline. Hover to see its
-name, click to pin it, and a panel shows the details you need to describe the
-component to a person or an AI: selector, colors (with the CSS variable they
-come from), font, spacing, and the stylesheet rules that match it. One button copies a one-line locator for an AI
-prompt; another copies the full details.
+**Point at any UI element. Get everything an AI needs to edit it.**
+
+A tiny, dependency-free inspector overlay for web pages and Electron renderers.
+
+[![Version](https://img.shields.io/badge/version-0.19.16-blue)](package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+![Dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen)
+
+[**Live demo**](https://quansaritasa.github.io/ui-inspector/demo/) ·
+[Install](#install) · [Usage](#use) · [Options](#options) · [API](#api)
+
+</div>
+
+---
+
+## Why
+
+Telling an AI (or a teammate) *which* button to change is slow: "the blue one,
+second row, next to the filter". ui-inspector replaces that with a precise,
+pasteable locator, and lets you try the change live before anyone touches code.
+
+## Features
+
+- **Hover and click to inspect** — every control gets a colored outline; click to
+  pin one and open a details panel.
+- **One-line locator** — `[#edit-btn.btn (edit.js:12 · style.css)]`: selector,
+  source file and stylesheet, ready to paste into a prompt.
+- **Colors, font, spacing and box model** — with the CSS variable each color
+  comes from, and the matching stylesheet rules.
+- **Live editing** — change colors, sizes, spacing, text or design tokens on
+  the page and see the result at once; undo and reset at any step.
+- **Copy for AI** — the **Changes** box lists each rule to edit with its final
+  value, as a ready-made instruction.
+- **DOM tree, page variables, eyedropper, multi-pick** — see
+  [Use](#use) for every key.
+- **Safe to drop in** — drawn inside one shadow root, so your CSS and the
+  overlay's never touch.
+- **Chrome extension included** — inspect pages you do not own.
+
+## Demo
+
+**[Open the live demo](https://quansaritasa.github.io/ui-inspector/demo/)** — a
+UI mock with design-token variables, inputs, and icon and symbol galleries. It
+opens with inspect mode on: hover, click, then edit a value in the panel.
+
+To run it locally (Python 3 required):
+
+```sh
+npm run demo   # http://127.0.0.1:6279/demo/
+```
+
+The demo is served over HTTP rather than opened as a file because the code scan
+fetches the page's `<script src>` files, and browsers block that fetch from
+`file://`.
+
+## Quick start
+
+```html
+<script src="vendor/ui-inspector.js"></script>
+<script>
+  UIInspector.init({ shortcut: ['Mod+Shift+Comma', 'Mod+\\'] });
+</script>
+```
+
+Press `Cmd/Ctrl+Shift+,` (or `Cmd/Ctrl+\`), hover a control, click it.
+See [Install](#install) for how to get the file.
 
 ## Install
 
@@ -59,15 +121,6 @@ viewer; there the button shows a red `!` and its tooltip says why.
 The mark in `extension/icons/` is drawn by `node extension/icons/make-icons.js`,
 which writes the four PNG sizes Chrome asks for and needs nothing installed.
 
-### Try it
-
-`npm run demo` builds the library and serves the repository at
-[http://127.0.0.1:6279/demo/](http://127.0.0.1:6279/demo/) (Python 3 required).
-The demo page is a UI mock with design-token variables, inputs, and icon and
-symbol galleries, and opens with inspect mode on. It is served over HTTP rather
-than opened as a file because the code scan fetches the page's `<script src>`
-files, and browsers block that fetch from `file://`.
-
 ## Use
 
 | Action | Result |
@@ -84,7 +137,7 @@ files, and browsers block that fetch from `file://`.
 | Drag any panel edge or corner | Resize it, like a desktop window |
 | **—** / **▢** in the panel header | Minimize the panel to its header / restore it |
 | `M` or **🎯 Match last** (2+ picks) | Copy a prompt: make the earlier `Shift+click` picks match the **last** pick's styling — lists the source values and, per target, only the props that differ |
-| `C` with an element pinned | Copy that same one line without reaching for the panel — the badge says `✅ copied` |
+| `C` or `Mod+C` with an element pinned | Copy that same one line without reaching for the panel — the badge says `✅ copied`. `Mod+C` leaves a text selection alone: with text selected it is the browser's own copy |
 | **📋 Copy ID** on **Identity** | Copy one bracketed line: `[selector (source · script files · stylesheet files)]`, e.g. `[#edit-btn.btn (edit.js:12 · style.css)]` — an element with an id also carries its classes, the part that greps in the source; one with no id, `data-ui` name or `aria-label` gets its visible text (first 10 words) in front, `("Test icon")[…]`, to tell it from its look-alikes |
 | Edit a value in the **Style** section | Apply it to the element at once (inline style) — try a color, font size or padding without touching the code |
 | **↺** in front of a field, or of a **Declared** row | Put back that one value: the inline edit and the rule the same change rewrote, and nothing else on the element. Dim until the value is actually changed |
@@ -343,3 +396,7 @@ not edit the `dist` file by hand. The same run copies the build into `extension/
 and writes `package.json`'s version into `extension/manifest.json`, so neither
 the injected copy nor the number Chrome shows is a second place to bump. Run
 `npm test` to execute the test suite.
+
+## License
+
+[MIT](LICENSE) © Quan Dao

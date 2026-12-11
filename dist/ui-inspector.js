@@ -1,4 +1,4 @@
-/*! ui-inspector v0.19.16 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
+/*! ui-inspector v0.19.17 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
  * https://github.com/quansaritasa/ui-inspector  (MIT)
  * Built from src/ by build.js — edit the sources, not this file. */
 (function (global) {
@@ -3758,15 +3758,76 @@ function uiiVarRule(name, el, all) {
   return hit;
 }
 
+/* ================= matched rules, looked up by key =================
+   uiiMatchedRules runs for the pinned element and each ancestor, and asking
+   el.matches() of every selector on the page was the whole cost of a click.
+   Browsers skip most rules by their right-most #id / .class / tag; so does
+   this. A key only narrows the candidates: a selector it cannot read (escapes,
+   quotes, no id/class/tag) goes under '*' and is always tried, so no match is
+   lost. Each rule's parts and keys are kept across clicks (rule objects live
+   as long as the sheet), so a click only buckets, it does not re-parse. */
+
+const uiiPartsOf = new WeakMap(); // rule -> { text, parts: [selector], keys: [key] }
+const uiiIndexOf = new WeakMap(); // all -> { buckets: Map(key -> [entry index]), parts }
+
+// The key of one selector: #id, else .class, else tag, of its right-most compound.
+function uiiSelKey(s) {
+  if (/[\\"'|]/.test(s)) return '*';
+  let depth = 0, top = '';
+  for (const c of s) {
+    if (c === '(' || c === '[') depth++;
+    else if (c === ')' || c === ']') depth--;
+    else if (!depth) { if (/[\s>+~]/.test(c)) top = ''; else top += c; }
+  }
+  const id = /#([^\s.#:]+)/.exec(top);
+  if (id) return '#' + id[1].toLowerCase();
+  const cls = /\.([^\s.#:]+)/.exec(top);
+  if (cls) return '.' + cls[1].toLowerCase();
+  const tag = /^[^\s.#:*]+/.exec(top);
+  return tag ? tag[0].toLowerCase() : '*';
+}
+
+function uiiRuleParts(e) {
+  const text = e.selectorText || e.rule.selectorText;
+  let p = uiiPartsOf.get(e.rule);
+  if (!p || p.text !== text) {
+    const parts = uiiSplitSelectors(text).map((s) => s.trim()).filter(Boolean);
+    p = { text, parts, keys: [...new Set(parts.map(uiiSelKey))] };
+    uiiPartsOf.set(e.rule, p);
+  }
+  return p;
+}
+
+function uiiRuleIndex(all) {
+  let ix = uiiIndexOf.get(all);
+  if (ix) return ix;
+  ix = { buckets: new Map(), parts: [] };
+  all.forEach((e, i) => {
+    const p = uiiRuleParts(e);
+    ix.parts.push(p.parts);
+    for (const k of p.keys) {
+      const l = ix.buckets.get(k);
+      if (l) l.push(i); else ix.buckets.set(k, [i]);
+    }
+  });
+  uiiIndexOf.set(all, ix);
+  return ix;
+}
+
 // Rules whose selector matches el, in sheet order. Selector lists are split so
 // the reported selector is the one that actually matched.
 function uiiMatchedRules(el, all) {
+  const ix = uiiRuleIndex(all);
+  const want = new Set();
+  const add = (k) => { const l = ix.buckets.get(k); if (l) for (const i of l) want.add(i); };
+  add('*');
+  add(el.localName.toLowerCase());
+  if (el.id) add('#' + el.id.toLowerCase());
+  for (const c of el.classList) add('.' + c.toLowerCase());
   const out = [];
-  for (const { rule, file, cond, selectorText } of all) {
-    const parts = uiiSplitSelectors(selectorText || rule.selectorText);
-    for (const sel of parts) {
-      const s = sel.trim();
-      if (!s) continue;
+  for (const i of [...want].sort((a, b) => a - b)) {
+    const { rule, file, cond } = all[i];
+    for (const s of ix.parts[i]) {
       let hit = false;
       try { hit = el.matches(s); } catch (e) { hit = false; }
       if (hit) { out.push({ file, selector: s, props: rule.style.length, style: rule.style, cond }); break; }
@@ -7753,19 +7814,31 @@ function uiiOnKey(e) {
     uiiKeyAction(e, uiiCopyHoverColor);
     return;
   }
-  // Bare letters only: Cmd/Ctrl+C still copies whatever is selected, in the
-  // panel or on the page. Each is a panel button without the reach — C the
+  // Cmd/Ctrl+C is the same as C, unless text is selected: then it stays the
+  // browser's own copy of that text.
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c'
+    && S.info && !String(window.getSelection() || '')) {
+    uiiKeyAction(e, uiiCopyId);
+    return;
+  }
+  // Bare letters: each is a panel button without the reach — C the
   // Copy ID line, A the Changes box, V the Normal view toggle, P the page
   // variables, T the DOM tree, I the color picker.
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k === 'c' && S.info) uiiKeyAction(e, () => (S.picks.length > 1 ? uiiCopyPicks() : uiiCopy(uiiFormatForAI(S.info))));
+  if (k === 'c' && S.info) uiiKeyAction(e, uiiCopyId);
   else if (k === 'a') uiiKeyAction(e, uiiCopyChanges);
   else if (k === 'm') uiiKeyAction(e, uiiCopyMatch);
   else if (k === 'v') uiiKeyAction(e, uiiPeek);
   else if (k === 'p') uiiKeyAction(e, uiiToggleVars);
   else if (k === 't') uiiKeyAction(e, uiiToggleTree);
   else if (k === 'i' && window.EyeDropper) uiiKeyAction(e, uiiPickColor);
+}
+
+// The Copy ID button's action, on the keyboard.
+function uiiCopyId() {
+  const S = uiiState;
+  if (S.picks.length > 1) uiiCopyPicks(); else uiiCopy(uiiFormatForAI(S.info));
 }
 
 // A single-letter shortcut swallows its key, so the app underneath never
@@ -7780,7 +7853,7 @@ const UII_HINTS = [
   ['vars-mode', 'P', 'page variables'],
   ['normal-view', 'V', 'normal view'],
   ['color-picker', 'I', 'color picker'],
-  ['copy-id', 'C', 'copy ID'],
+  ['copy-id', 'C / Ctrl/Cmd+C', 'copy ID'],
   ['copy-for-ai', 'A', 'copy all changes'],
   ['match-last', 'M', 'match last pick'],
 ];

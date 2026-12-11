@@ -188,20 +188,3 @@ function uiiVarRule(name, el, all) {
   }
   return hit;
 }
-
-// Rules whose selector matches el, in sheet order. Selector lists are split so
-// the reported selector is the one that actually matched.
-function uiiMatchedRules(el, all) {
-  const out = [];
-  for (const { rule, file, cond, selectorText } of all) {
-    const parts = uiiSplitSelectors(selectorText || rule.selectorText);
-    for (const sel of parts) {
-      const s = sel.trim();
-      if (!s) continue;
-      let hit = false;
-      try { hit = el.matches(s); } catch (e) { hit = false; }
-      if (hit) { out.push({ file, selector: s, props: rule.style.length, style: rule.style, cond }); break; }
-    }
-  }
-  return out;
-}

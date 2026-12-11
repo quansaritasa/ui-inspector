@@ -497,7 +497,7 @@ function createEnv(opts = {}) {
   // Expose internal helpers for white-box regression tests via an instrumented wrapper
   const instrumented = distCode.replace(
     'global.UIInspector = uiiApi;',
-    'global.UIInspector = uiiApi; global.__uii = { uiiState, uiiUndoState, uiiUndo, uiiUndoBegin, uiiUndoEnd, uiiApplyEdit, uiiResetEl, uiiResetValue, uiiSyncResetKeys, uiiResetPropsBatch, uiiAllRules, uiiVarRule, uiiVarApply, uiiVarEdits, uiiRuleDecl, uiiEditRule, uiiWins, uiiProbeAll, uiiFormatChanges, uiiSplitDecls, uiiOwnRules, uiiAnchor, uiiClasses, uiiToHex, uiiIsTransparent, uiiScriptWanted, uiiCssFiles, uiiColorField, uiiCpPair, uiiToggleVars, uiiVarsPanel, uiiSet, uiiImportVars, uiiEditCount, uiiEditsFor };'
+    'global.UIInspector = uiiApi; global.__uii = { uiiState, uiiUndoState, uiiUndo, uiiUndoBegin, uiiUndoEnd, uiiApplyEdit, uiiResetEl, uiiResetValue, uiiSyncResetKeys, uiiResetPropsBatch, uiiAllRules, uiiVarRule, uiiVarApply, uiiVarEdits, uiiRuleDecl, uiiEditRule, uiiWins, uiiProbeAll, uiiFormatChanges, uiiSplitDecls, uiiOwnRules, uiiAnchor, uiiClasses, uiiToHex, uiiIsTransparent, uiiScriptWanted, uiiCssFiles, uiiColorField, uiiCpPair, uiiToggleVars, uiiVarsPanel, uiiSet, uiiImportVars, uiiEditCount, uiiEditsFor, uiiMatchedRules, uiiSelKey };'
   );
   vm.runInContext(instrumented, ctx, { filename: 'dist/ui-inspector.js' });
 
