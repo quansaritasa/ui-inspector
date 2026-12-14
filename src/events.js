@@ -39,7 +39,7 @@ function uiiSetHover(el, raw) {
     + ' · ' + getComputedStyle(el).fontSize;
   if (raw && raw !== el && raw.nodeType === 1) {
     const hint = document.createElement('i');
-    hint.textContent = 'Hold Alt to pick the <' + raw.tagName.toLowerCase() + '> inside';
+    hint.textContent = 'Alt+click to pick and copy the <' + raw.tagName.toLowerCase() + '> inside';
     S.tip.appendChild(hint);
   }
   // A parent its children cover edge to edge (a row of cells) has no spot to
@@ -108,11 +108,11 @@ function uiiPickFrom(e) {
   // typing in a picked field must stay typing, not fire the C/V/A shortcuts.
   if (!e.shiftKey && uiiInEditable(e.target) && !e.target.disabled) e.target.focus({ preventScroll: true });
   if (e.shiftKey) { uiiTogglePick(el, ready); return; }
-  // Cmd/Ctrl+click (or any click with Auto copy ticked) pins and copies the
+  // Cmd/Ctrl+click, Alt+click (or any click with Auto copy ticked) pins and copies the
   // Copy ID line in one go. It waits for the script scan so the line names
   // the script files, as the button would.
   // (Ctrl+click on macOS arrives as contextmenu, which also lands here.)
-  if (e.metaKey || e.ctrlKey || uiiState.autoCopy) ready.then((info) => uiiCopy(uiiFormatForAI(info)));
+  if (e.metaKey || e.ctrlKey || e.altKey || uiiState.autoCopy) ready.then((info) => uiiCopy(uiiFormatForAI(info)));
 }
 
 // Every pin (click, arrow walk, tree row, the shortcut) makes el pick 1 and

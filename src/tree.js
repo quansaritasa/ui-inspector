@@ -22,7 +22,7 @@ const uiiTreeOpen = new WeakSet();
 function uiiTreeKids(el) {
   const S = uiiState;
   return [...el.children].filter((c) => c !== S.host && !uiiIgnored(c)
-    && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'TEMPLATE' && c !== uiiState.host);
+    && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'TEMPLATE');
 }
 
 // Would the overlay outline it? Those are the rows worth scanning for, so

@@ -1,4 +1,4 @@
-/*! ui-inspector v0.19.18 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
+/*! ui-inspector v0.19.19 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
  * https://github.com/quansaritasa/ui-inspector  (MIT)
  * Built from src/ by build.js — edit the sources, not this file. */
 (function (global) {
@@ -4267,7 +4267,7 @@ function uiiMount() {
   S.spv = mk('spv');
   S.badge = mk('badge');
   S.badge.innerHTML = 'Inspect — click to pin, <kbd>Shift</kbd>+click to pick several, <kbd>C</kbd> copies it for an AI, <kbd>A</kbd> copies all changes,'
-    + ' <kbd>V</kbd> normal view, <kbd>P</kbd> page variables, <kbd>I</kbd> color picker, <kbd>T</kbd> DOM tree, <kbd>Ctrl/Cmd+Z</kbd> undo, <kbd>Alt</kbd> for exact element, <kbd>↑↓←→</kbd> to walk, <kbd>Esc</kbd> to quit';
+    + ' <kbd>V</kbd> normal view, <kbd>P</kbd> page variables, <kbd>I</kbd> color picker, <kbd>T</kbd> DOM tree, <kbd>Ctrl/Cmd+Z</kbd> undo, <kbd>Alt</kbd>+click to copy the exact element, <kbd>↑↓←→</kbd> to walk, <kbd>Esc</kbd> to quit';
   S.badgeHtml = S.badge.innerHTML;
   S.ptrToast = mk('ptrtoast off');
   S.scratch = mk('scratch');
@@ -4656,7 +4656,7 @@ function uiiSetHover(el, raw) {
     + ' · ' + getComputedStyle(el).fontSize;
   if (raw && raw !== el && raw.nodeType === 1) {
     const hint = document.createElement('i');
-    hint.textContent = 'Hold Alt to pick the <' + raw.tagName.toLowerCase() + '> inside';
+    hint.textContent = 'Alt+click to pick and copy the <' + raw.tagName.toLowerCase() + '> inside';
     S.tip.appendChild(hint);
   }
   // A parent its children cover edge to edge (a row of cells) has no spot to
@@ -4725,11 +4725,11 @@ function uiiPickFrom(e) {
   // typing in a picked field must stay typing, not fire the C/V/A shortcuts.
   if (!e.shiftKey && uiiInEditable(e.target) && !e.target.disabled) e.target.focus({ preventScroll: true });
   if (e.shiftKey) { uiiTogglePick(el, ready); return; }
-  // Cmd/Ctrl+click (or any click with Auto copy ticked) pins and copies the
+  // Cmd/Ctrl+click, Alt+click (or any click with Auto copy ticked) pins and copies the
   // Copy ID line in one go. It waits for the script scan so the line names
   // the script files, as the button would.
   // (Ctrl+click on macOS arrives as contextmenu, which also lands here.)
-  if (e.metaKey || e.ctrlKey || uiiState.autoCopy) ready.then((info) => uiiCopy(uiiFormatForAI(info)));
+  if (e.metaKey || e.ctrlKey || e.altKey || uiiState.autoCopy) ready.then((info) => uiiCopy(uiiFormatForAI(info)));
 }
 
 // Every pin (click, arrow walk, tree row, the shortcut) makes el pick 1 and
@@ -7195,7 +7195,7 @@ const uiiTreeOpen = new WeakSet();
 function uiiTreeKids(el) {
   const S = uiiState;
   return [...el.children].filter((c) => c !== S.host && !uiiIgnored(c)
-    && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'TEMPLATE' && c !== uiiState.host);
+    && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'TEMPLATE');
 }
 
 // Would the overlay outline it? Those are the rows worth scanning for, so

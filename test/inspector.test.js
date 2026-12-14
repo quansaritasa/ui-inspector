@@ -41,6 +41,30 @@ describe('public API lifecycle safety', () => {
     assert.equal(UIInspector.isOn(), false);
   });
 
+  it('copies the exact element on Alt+click, not on a plain click', async () => {
+    const { doc, UIInspector, winListeners } = createEnv();
+    const btn = doc.createElement('button');
+    const icon = doc.createElement('span');
+    icon.id = 'save-icon';
+    btn.appendChild(icon);
+    doc.body.appendChild(btn);
+    const copied = [];
+    UIInspector.init({ onCopy: (t) => copied.push(t) });
+    UIInspector.enable();
+    const click = async (altKey) => {
+      const e = { type: 'click', target: icon, altKey, clientX: 10, preventDefault() {}, stopPropagation() {} };
+      for (const fn of winListeners.get('click')) fn(e);
+      await new Promise((done) => setTimeout(done, 20));
+    };
+
+    await click(false);
+    assert.deepEqual(copied, []);
+    await click(true);
+    assert.equal(copied.length, 1);
+    assert.match(copied[0], /#save-icon/);
+    UIInspector.disable();
+  });
+
   it('resets varsMode on disable so Page variables opens on first press after reopen', () => {
     const { UIInspector, uii } = createEnv();
     UIInspector.init();
