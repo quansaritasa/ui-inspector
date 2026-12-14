@@ -1,4 +1,4 @@
-/*! ui-inspector v0.19.17 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
+/*! ui-inspector v0.19.18 — Press a shortcut, hover any control, click to see its name, colors, font and matching CSS rules — then copy a summary for an AI to edit it.
  * https://github.com/quansaritasa/ui-inspector  (MIT)
  * Built from src/ by build.js — edit the sources, not this file. */
 (function (global) {
@@ -4282,7 +4282,13 @@ function uiiMount() {
     Bounce.attach(sh, '.tr', { scale: 0.97, over: 0.02 }), // DOM-tree rows: full width, so a shallow dip
     uiiAutoId(sh),
   );
+  // A popover, so it can join the top layer; the reset undoes the browser's popover box.
+  if (host.showPopover) {
+    host.popover = 'manual';
+    host.style.cssText = 'all:initial;display:block;position:fixed;inset:0;width:0;height:0;overflow:visible';
+  }
   document.documentElement.appendChild(host);
+  if (host.showPopover) host.showPopover();
   S.host = host;
   S.shadow = sh;
 }
@@ -4442,6 +4448,31 @@ function uiiScheduleDraw() {
   };
   const wait = (S.drawEnd || 0) + 3 * (S.drawMs || 0) - performance.now();
   if (wait > 0) { S.raf = -1; S.drawTimer = setTimeout(go, wait); } else go();
+}
+
+// A modal <dialog> sits in the top layer, above any z-index, and makes the rest
+// of the page inert. The panel stays on top and usable only as a popover inside
+// that dialog, so the host follows the dialog that is open and comes back after.
+
+function uiiHome() {
+  let open = [];
+  try { open = document.querySelectorAll('dialog:modal'); } catch (err) { /* no :modal, no top layer */ }
+  return open.length ? open[open.length - 1] : document.documentElement;
+}
+
+function uiiRaise() {
+  const host = uiiState.host;
+  if (!host || !host.showPopover) return;
+  const home = uiiHome();
+  if (host.parentNode === home && host.isConnected) return;
+  home.appendChild(host); // moving it closes the popover
+  host.showPopover();
+}
+
+function uiiWatchTopLayer() {
+  uiiRaise();
+  uiiState.topMo = new MutationObserver(uiiRaise);
+  uiiState.topMo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
 }
 
 // Say something in the badge for a moment, then let it fade back out. The
@@ -4767,6 +4798,7 @@ function uiiBindEvents() {
   window.addEventListener('scroll', uiiScheduleDraw, true);
   window.addEventListener('resize', uiiScheduleDraw);
   uiiState.mo = new MutationObserver(() => { uiiScheduleDraw(); uiiTreeTouch(); });
+  uiiWatchTopLayer();
   uiiState.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
 }
 
@@ -4776,6 +4808,8 @@ function uiiUnbindEvents() {
   window.removeEventListener('resize', uiiScheduleDraw);
   if (uiiState.mo) uiiState.mo.disconnect();
   uiiState.mo = null;
+  if (uiiState.topMo) uiiState.topMo.disconnect();
+  uiiState.topMo = null;
 }
 
 /* ================= live editing: state =================
@@ -7161,7 +7195,7 @@ const uiiTreeOpen = new WeakSet();
 function uiiTreeKids(el) {
   const S = uiiState;
   return [...el.children].filter((c) => c !== S.host && !uiiIgnored(c)
-    && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'TEMPLATE');
+    && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'TEMPLATE' && c !== uiiState.host);
 }
 
 // Would the overlay outline it? Those are the rows worth scanning for, so

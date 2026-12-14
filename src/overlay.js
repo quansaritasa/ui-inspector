@@ -49,7 +49,13 @@ function uiiMount() {
     Bounce.attach(sh, '.tr', { scale: 0.97, over: 0.02 }), // DOM-tree rows: full width, so a shallow dip
     uiiAutoId(sh),
   );
+  // A popover, so it can join the top layer; the reset undoes the browser's popover box.
+  if (host.showPopover) {
+    host.popover = 'manual';
+    host.style.cssText = 'all:initial;display:block;position:fixed;inset:0;width:0;height:0;overflow:visible';
+  }
   document.documentElement.appendChild(host);
+  if (host.showPopover) host.showPopover();
   S.host = host;
   S.shadow = sh;
 }

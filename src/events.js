@@ -181,6 +181,7 @@ function uiiBindEvents() {
   window.addEventListener('scroll', uiiScheduleDraw, true);
   window.addEventListener('resize', uiiScheduleDraw);
   uiiState.mo = new MutationObserver(() => { uiiScheduleDraw(); uiiTreeTouch(); });
+  uiiWatchTopLayer();
   uiiState.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
 }
 
@@ -190,4 +191,6 @@ function uiiUnbindEvents() {
   window.removeEventListener('resize', uiiScheduleDraw);
   if (uiiState.mo) uiiState.mo.disconnect();
   uiiState.mo = null;
+  if (uiiState.topMo) uiiState.topMo.disconnect();
+  uiiState.topMo = null;
 }
