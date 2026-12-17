@@ -75,6 +75,7 @@ function uiiDisable() {
   const S = uiiState;
   if (!S.on) return;
   S.on = false;
+  uiiSelCacheStop();
   clearTimeout(S.badgeTimer);
   clearTimeout(S.ptrTimer);
   clearTimeout(S.hintTimer);
@@ -123,6 +124,7 @@ function uiiDestroy() {
   uiiState.bound = false;
   uiiState.sources = null;
   uiiState.all = null;
+  uiiSelCacheStop();
   if (uiiState.edits) uiiState.edits.clear();
   uiiState.edits = null;
   uiiVarEdits.clear();

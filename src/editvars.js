@@ -12,7 +12,7 @@
 function uiiPageVars(all) {
   const cs = getComputedStyle(document.documentElement);
   const out = [];
-  for (const name of uiiVarNames(all)) {
+  for (const name of uiiCachedVarNames(all)) {
     const value = cs.getPropertyValue(name).trim();
     if (!value) continue;
     out.push({ name, value, hex: uiiRowHex(value) });
@@ -198,7 +198,7 @@ async function uiiImportVars() {
 function uiiVarsPanel() {
   const S = uiiState, P = S.panel;
   if (!P) return;
-  S.all = uiiAllRules();
+  S.all = uiiRules();
   P.name.textContent = 'Variables';
   P.body.textContent = '';
   const n = uiiRenderVars(P.body);

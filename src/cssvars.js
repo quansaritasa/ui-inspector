@@ -59,10 +59,12 @@ function uiiNestSelector(parentSel, childSel) {
 // @supports / @layer / @import and CSS Nesting. Disabled sheets and inactive
 // @media / @supports blocks are skipped so variable and cascade lookups match
 // what the page actually paints right now.
+const uiiMediaSeen = new Set(); // queries the last walk evaluated; the select cache keys on their results
 function uiiAllRules() {
   const out = [];
+  uiiMediaSeen.clear();
   const matchMediaFn = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? (q) => window.matchMedia(q).matches : () => true;
+    ? (q) => { uiiMediaSeen.add(q); return window.matchMedia(q).matches; } : () => true;
   const walk = (rules, file, cond, parentSel) => {
     for (const r of rules) {
       if (r.styleSheet) {
@@ -129,15 +131,22 @@ function uiiNormColor(v) {
 // [{name, hex}] for every custom property whose value, resolved on this
 // element, is a color. Vars set on ancestors or :root all resolve here.
 // This is the palette the color fields offer, so it is sorted by name.
+// Resolution stays per element on purpose: custom property values inherit, so
+// the palette differs by element and cannot be cached once for the page. Only
+// the raw -> hex normalisation (uiiSelCache.norm) is cached.
 function uiiColorVars(el, all) {
   const cs = getComputedStyle(el);
   const out = [];
-  for (const name of uiiVarNames(all)) {
+  for (const name of uiiCachedVarNames(all)) {
     const raw = cs.getPropertyValue(name).trim();
     if (!raw || raw.length > 120) continue; // giant gradients / data URIs: never a color
-    const rgb = uiiNormColor(raw);
-    if (!rgb) continue;
-    out.push({ name, hex: uiiToHex(rgb) });
+    let hex = uiiSelCache.norm.get(raw);
+    if (hex === undefined) {
+      const rgb = uiiNormColor(raw);
+      hex = rgb ? uiiToHex(rgb) : null;
+      uiiSelCache.norm.set(raw, hex);
+    }
+    if (hex) out.push({ name, hex });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
