@@ -108,8 +108,3 @@ function uiiRenderVars(body) {
   body.append(head, list);
   return vars.length;
 }
-
-/* States: the colors a rule only paints while a state holds — :hover,
-   :focus, :disabled… The list above shows values in force now; these wait
-   for a pointer or a key, so they are listed rule by rule, grouped by state.
-   Editing one rewrites that rule, through the same records as a variable. */
