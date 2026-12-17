@@ -112,59 +112,12 @@ function uiiPath(el) {
 function uiiEffectiveBg(el) {
   let n = el;
   while (n && n !== document.documentElement) {
-    const v = getComputedStyle(n).backgroundColor;
+    const v = uiiRestBg.has(n) ? uiiRestBg.get(n) : getComputedStyle(n).backgroundColor;
     if (!uiiIsTransparent(v)) return { rgb: v, from: n === el ? null : uiiSegment(n), el: n };
     n = n.parentElement;
   }
   const v = getComputedStyle(document.documentElement).backgroundColor;
   return { rgb: uiiIsTransparent(v) ? 'transparent' : v, from: 'html', el: document.documentElement };
-}
-
-// The :hover / :active rules that paint a background, read once per collect.
-function uiiHoverBgDecls(all) {
-  const out = [];
-  for (const { rule, selectorText } of all) {
-    const sel = selectorText || rule.selectorText;
-    if (!/:(hover|active)/.test(sel)) continue;
-    const m = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/.exec(rule.style.cssText);
-    if (m) out.push({ rule, selectorText: sel, value: m[1].replace(/\s*!important\s*$/, '').trim() });
-  }
-  return out;
-}
-
-// Those among them that apply to el. A member's `:hover`/`:active` taken out is
-// what el matches while the pointer is elsewhere; `state` is which one it
-// waits for (`:active` wins when both are named) and `now` whether the pointer
-// makes it apply this moment. A member with `:not(:hover)` is a resting rule.
-function uiiHoverBgRules(el, decls) {
-  const out = [];
-  for (const d of decls) {
-    for (const part of uiiSplitSelectors(d.selectorText || d.rule.selectorText)) {
-      const s = part.trim();
-      if (!/:(hover|active)/.test(s) || /:not\(:(hover|active)/.test(s)) continue;
-      let hit = false, now = false;
-      try { hit = el.matches(s.replace(/:(hover|active)/g, '') || '*'); now = el.matches(s); } catch (e) { continue; }
-      if (hit) { out.push({ ...d, now, state: s.includes(':active') ? 'active' : 'hover' }); break; }
-    }
-  }
-  return out;
-}
-
-// Run fn with the pointer's :hover background rules blanked, so the cascade
-// reads as it does with the pointer elsewhere: while it is over el, the element
-// that paints the background (el or an ancestor) wins with its :hover color.
-// Synchronous, rules put back at once: nothing repaints in between.
-function uiiAtRest(el, decls, fn) {
-  const live = new Set();
-  for (let n = el; n; n = n.parentElement) uiiHoverBgRules(n, decls).forEach((h) => h.now && live.add(h.rule));
-  if (!live.size) return fn();
-  const saved = [...live].map((r) => [r, r.style.cssText]);
-  try {
-    live.forEach((r) => { r.style.cssText = ''; });
-    return fn();
-  } finally {
-    saved.forEach(([r, t]) => { r.style.cssText = t; });
-  }
 }
 
 // What each pointer state paints, as {hover, active} color records (a state

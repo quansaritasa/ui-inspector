@@ -91,10 +91,17 @@ function uiiRenderTree() {
 function uiiTreeReveal(el) {
   const P = uiiState.panel;
   if (!P || !P.tree || P.tree.hidden) return;
+  let opened = false;
   for (let p = el && el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
-    uiiTreeOpen.add(p);
+    if (!uiiTreeOpen.has(p)) { uiiTreeOpen.add(p); opened = true; }
   }
-  uiiRenderTree();
+  // Nothing opened and the element already has a row: the tree is as it was,
+  // so only the .on mark moves (a page mutation rebuilds on its own timer).
+  const have = !opened && [...P.tree.children].find((r) => r.uii === el);
+  if (have) {
+    P.tree.querySelectorAll('.tr.on').forEach((r) => r.classList.remove('on'));
+    have.classList.add('on');
+  } else uiiRenderTree();
   const row = P.tree.querySelector('.tr.on');
   // Guarded: this runs inside every uiiSelect, and a host without
   // scrollIntoView (a test DOM, an old webview) must not break pinning.

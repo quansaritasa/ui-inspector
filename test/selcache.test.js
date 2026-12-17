@@ -57,3 +57,30 @@ describe('select stylesheet cache', () => {
     assert.ok(best < cold, 'cached select should be faster than the first');
   });
 });
+
+describe('select leaves the stylesheets alone', () => {
+  it('at rest resolves a hovered button bg without writing any CSSRule.style', () => {
+    const guard = (css) => {
+      const st = makeStyle(css);
+      return new Proxy(st, { set(t, p, v) { throw new Error('wrote style.' + String(p)); } });
+    };
+    const rules = [
+      { selectorText: '.btn', style: guard('background-color: #112233;') },
+      { selectorText: '.btn:hover', style: guard('background-color: #445566;') },
+    ];
+    const env = createEnv({ styleSheets: [{ href: 'https://app.example.com/a.css', cssRules: rules }] });
+    const btn = env.doc.createElement('button');
+    btn.className = 'btn';
+    env.doc.body.appendChild(btn);
+    const m = btn.matches.bind(btn);
+    btn.matches = (s) => (s.includes(':hover') ? m(s.replace(/:hover/g, '') || '*') : m(s));
+    env.UIInspector.init();
+    const u = env.uii;
+    const all = u.uiiRules();
+    const decls = u.uiiCachedHoverDecls(all);
+    const bg = u.uiiAtRest(btn, decls, () => u.uiiEffectiveBg(btn));
+    assert.equal(u.uiiToHex(bg.rgb), '#112233');
+    const hover = u.uiiStateBgInfo(bg.el, decls, { hex: '#112233' }, new Map());
+    assert.equal(hover.hover.hex, '#445566');
+  });
+});
