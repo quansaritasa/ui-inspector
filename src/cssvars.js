@@ -59,10 +59,12 @@ function uiiNestSelector(parentSel, childSel) {
 // @supports / @layer / @import and CSS Nesting. Disabled sheets and inactive
 // @media / @supports blocks are skipped so variable and cascade lookups match
 // what the page actually paints right now.
+const uiiMediaSeen = new Set(); // queries the last walk evaluated; the select cache keys on their results
 function uiiAllRules() {
   const out = [];
+  uiiMediaSeen.clear();
   const matchMediaFn = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? (q) => window.matchMedia(q).matches : () => true;
+    ? (q) => { uiiMediaSeen.add(q); return window.matchMedia(q).matches; } : () => true;
   const walk = (rules, file, cond, parentSel) => {
     for (const r of rules) {
       if (r.styleSheet) {

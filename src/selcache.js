@@ -24,6 +24,9 @@ function uiiSheetKey() {
     try { n = adopted[i].cssRules.length; } catch (e) { /* unreadable */ }
     parts.push(id(adopted[i]), n);
   }
+  if (typeof window.matchMedia === 'function') {
+    for (const q of uiiMediaSeen) parts.push(q, window.matchMedia(q).matches ? 1 : 0);
+  }
   return parts.join(',');
 }
 
@@ -38,8 +41,8 @@ function uiiSelCacheWatch() {
     }
   });
   C.mo.observe(head, { childList: true, subtree: true, attributes: true, characterData: true });
-  C.moTheme = new MutationObserver(() => C.norm.clear());
-  C.moTheme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] });
+  C.moTheme = new MutationObserver(() => { C.dirty = true; C.norm.clear(); });
+  C.moTheme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'color-scheme', 'style'] });
 }
 
 // A rule edit changed declared values under the cache: drop what holds them.
@@ -60,10 +63,9 @@ function uiiSelCacheStop() {
 function uiiRules() {
   const C = uiiSelCache;
   uiiSelCacheWatch();
-  const key = uiiSheetKey();
-  if (C.all && !C.dirty && key === C.key) return C.all;
+  if (C.all && !C.dirty && uiiSheetKey() === C.key) return C.all;
   C.all = uiiAllRules();
-  C.key = key;
+  C.key = uiiSheetKey(); // after the walk: it folds in the media queries the walk hit
   C.dirty = false;
   C.hover = null;
   C.names = null;
