@@ -3410,6 +3410,8 @@ function uiiFormatForAI(info) {
     (edits ? ' — apply: ' + edits : '') + ']';
 }
 
+/* ================= format, continued: change list formatting ================= */
+
 // Every edit made since the page loaded, on any element, as Map(head ->
 // [decl]) — the final value per rule, no history. A detached element counts
 // while its rule rewrite stands (Apply to similar): the re-rendered element
@@ -4526,6 +4528,8 @@ function uiiIgnored(el) {
   return false;
 }
 
+/* ================= overlay, continued: controls, outlines, picks ================= */
+
 // Visible, uncovered candidates inside the viewport, capped so a 5,000-row
 // tree does not turn into 5,000 divs. The time budget truncates in document
 // order, so if it ever trips, a popup late in the markup is what goes
@@ -5112,6 +5116,8 @@ function uiiResetPropOne(el, prop) {
   return true;
 }
 
+/* ================= editrows, continued: batch resets ================= */
+
 // Reset multiple properties on one or more elements in a single rule/UI pass.
 function uiiResetPropsBatch(els, props, silent) {
   const list = [].concat(els).filter(Boolean);
@@ -5638,6 +5644,8 @@ function uiiPickProbe(prop, before) {
   return '1234.5px';
 }
 
+/* ================= editvar, continued: rule lookups and probes ================= */
+
 // {file, selector, value, style} of the matched rule that really sets `prop`
 // on `el`, or null when none does (the value is inherited). Sheet order is
 // not the cascade (specificity, !important), so each candidate, last first,
@@ -5747,6 +5755,8 @@ function uiiWins(el, prop, style) {
     if (iv) el.style.setProperty(prop, iv, ip);
   }
 }
+
+/* ================= editvar, continued: edit rules and decl changes ================= */
 
 // Where an edit lands, cached per selection.
 function uiiEditRule(el, prop) {
@@ -5964,6 +5974,8 @@ function uiiNumField(info, label, props, opt) {
   if (sel) uiiAncestorLine(fld, c);
   return fld;
 }
+
+/* ================= editnum, continued: ancestor line, stepper, scrub ================= */
 
 // An inherited text size: the ancestor whose rule sizes it by a variable factor
 // gets its own line under the field, editable. The box above stays what this
@@ -6626,6 +6638,9 @@ function uiiRenderVars(body) {
    :focus, :disabled… The list above shows values in force now; these wait
    for a pointer or a key, so they are listed rule by rule, grouped by state.
    Editing one rewrites that rule, through the same records as a variable. */
+
+/* ================= editvars, continued: state decls panel ================= */
+
 const UII_STATES = [[':hover', /:hover/], [':focus', /:focus/], [':active', /:active/],
   [':disabled', /:disabled|\[disabled|\[aria-disabled/], [':read-only', /:read-only|\[readonly/],
   [':checked / selected', /:checked|\[aria-(checked|selected)/],
@@ -7085,6 +7100,8 @@ function uiiWeightField(info) {
   sel.addEventListener('change', () => { uiiSet(info, 'font-weight', sel.value); fld.set(sel.value); });
   return fld.f;
 }
+
+/* ================= editfields, continued: align field and cards ================= */
 
 // Three-line glyph for the align buttons, lines pushed to the given side.
 function uiiAlignIcon(a) {
@@ -7789,6 +7806,8 @@ function uiiHoldPanelSize(p) {
   const r = p.getBoundingClientRect();
   Object.assign(p.style, { width: r.width + 'px', height: r.height + 'px', maxHeight: 'none' });
 }
+
+/* ================= panel, continued: copy buttons and rows ================= */
 
 // btn: the Copy button pressed, if any. It shows the result in its own
 // place for 2s, then its label comes back. label: the success message, when

@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ORDER = ['styles', 'styles2', 'bounce', 'format', 'matchstyle', 'cssvars', 'ruleindex', 'selcache', 'sources', 'inspect', 'atrest', 'occlusion', 'overlay', 'toplayer', 'toast', 'spacing', 'events', 'editrows', 'editquery', 'editrules', 'edittext', 'editvar', 'editnum', 'editnumslot', 'colorpick', 'editcolor', 'editcolorfield', 'editvars', 'editinherit', 'editprops', 'editcascade', 'editfields', 'content', 'undo', 'tree', 'panelhead', 'panel', 'autoid', 'keys', 'core'];
+const ORDER = ['styles', 'styles2', 'bounce', 'format', 'formatchanges', 'matchstyle', 'cssvars', 'ruleindex', 'selcache', 'sources', 'inspect', 'atrest', 'occlusion', 'overlay', 'overlaydraw', 'toplayer', 'toast', 'spacing', 'events', 'editrows', 'editreset', 'editquery', 'editrules', 'edittext', 'editvar', 'editvar2', 'editvar3', 'editnum', 'editstep', 'editnumslot', 'colorpick', 'editcolor', 'editcolorfield', 'editvars', 'editstates', 'editinherit', 'editprops', 'editcascade', 'editfields', 'editalign', 'content', 'undo', 'tree', 'panelhead', 'panel', 'panelrows', 'autoid', 'keys', 'core'];
 const SRC = path.join(__dirname, 'src');
 const OUT = path.join(__dirname, 'dist', 'ui-inspector.js');
 const pkg = require('./package.json');

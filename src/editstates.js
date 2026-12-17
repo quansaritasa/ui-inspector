@@ -1,0 +1,115 @@
+/* ================= editvars, continued: state decls panel ================= */
+
+const UII_STATES = [[':hover', /:hover/], [':focus', /:focus/], [':active', /:active/],
+  [':disabled', /:disabled|\[disabled|\[aria-disabled/], [':read-only', /:read-only|\[readonly/],
+  [':checked / selected', /:checked|\[aria-(checked|selected)/],
+  [':invalid', /:(user-)?invalid|\[aria-invalid/], ['::placeholder', /::?placeholder/], [':visited', /:visited/]];
+const UII_COLOR_PROP = /(^|-)color$|^(background|border(-(top|right|bottom|left))?|outline|fill|stroke|box-shadow|text-shadow)$/;
+
+// [[label, [{style, prop, pri, value, file, selector}]]], empty groups left
+// out. cssText, not the longhands: `background: var(--x)` leaves every
+// longhand empty and only the shorthand says what the rule meant. A selector
+// list naming two states lands in the first one.
+function uiiStateDecls(all) {
+  const groups = new Map(UII_STATES.map(([label]) => [label, []]));
+  for (const { rule, file, selectorText } of all) {
+    const sel = selectorText || rule.selectorText;
+    const st = UII_STATES.find(([, re]) => re.test(sel));
+    if (!st) continue;
+    for (const part of uiiSplitDecls(rule.style.cssText)) {
+      const i = part.indexOf(':');
+      if (i < 0) continue;
+      const prop = part.slice(0, i).trim();
+      const raw = part.slice(i + 1).trim();
+      if (!/^-{0,2}[a-z][\w-]*$/i.test(prop) || !raw) continue;
+      const pri = /!important\s*$/i.test(raw) ? 'important' : '';
+      const value = raw.replace(/\s*!important\s*$/i, '').trim();
+      if (prop.startsWith('--') ? !uiiRowHex(value) : !UII_COLOR_PROP.test(prop)) continue;
+      groups.get(st[0]).push({ style: rule.style, prop, pri, value, file, selector: sel });
+    }
+  }
+  return [...groups].filter(([, rows]) => rows.length);
+}
+
+function uiiRenderStates(body, all) {
+  const groups = uiiStateDecls(all);
+  const n = groups.reduce((s, [, rows]) => s + rows.length, 0);
+  const wrap = uiiEl('details', 'more');
+  const sum = uiiEl('summary', 'sec', 'States — ' + n + ' ', 'section-states');
+  const find = uiiEl('input', 'find', undefined, 'filter-states');
+  sum.appendChild(find);
+  const list = uiiEl('div', 'vrs', undefined, 'states-list');
+  let edited = false;
+  for (const [label, rows] of groups) {
+    list.appendChild(uiiEl('div', 'vgrp', label));
+    for (const d of rows) {
+      const key = uiiDeclKey(d.style, d.prop);
+      const { row } = uiiValueRow(d.selector + ' · ' + d.prop, d.value, (val) => uiiDeclSet(key, val, () => ({
+        style: d.style, prop: d.prop, pri: d.pri, file: d.file.split('/').pop(),
+        selector: d.selector, from: d.value, add: false })));
+      row.dataset.name += ' ' + label; // "hover" finds the whole group
+      row.querySelector('.n').title = d.selector + ' { ' + d.prop + ' }'; // the name is cut short
+      if (uiiVarEdits.has(key)) { row.classList.add('on'); edited = true; }
+      list.appendChild(row);
+    }
+  }
+  if (!n) list.appendChild(uiiEl('div', 'vnone', 'No color rules for hover, focus, disabled… in the stylesheets this page lets us read.'));
+  uiiFindBox(find, list);
+  wrap.open = n <= 12 || edited;
+  wrap.append(sum, list);
+  body.appendChild(wrap);
+}
+
+// The other half of Copy: any text holding `--name: value` pairs — a :root
+// block, a bare list, one line — lands as one undo step. The clipboard read
+// can be refused (permission, plain http): a prompt takes the paste instead.
+async function uiiImportVars() {
+  let text = null;
+  try { text = await navigator.clipboard.readText(); } catch (_) { /* refused */ }
+  if (!text || !text.includes('--')) text = prompt('Paste the palette (--name: value; …)');
+  if (!text) return;
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, '');
+  const pairs = [...clean.matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)];
+  if (!pairs.length) { uiiFlash('No --variables found'); return; }
+  uiiUndoBegin();
+  try { for (const [, name, value] of pairs) uiiVarApply(name, value.trim(), document.documentElement); }
+  finally { uiiUndoEnd(); }
+  if (uiiState.varsMode) uiiVarsPanel();
+  uiiFlash('✅ imported ' + pairs.length + (pairs.length === 1 ? ' var' : ' vars'));
+}
+
+// The palette as a panel mode: it needs no element, so it opens the panel on
+// its own. The rule list is collected here — uiiVarApply reads it to find the
+// rule that declares a variable, and with nothing pinned there is no info to
+// carry it.
+function uiiVarsPanel() {
+  const S = uiiState, P = S.panel;
+  if (!P) return;
+  S.all = uiiRules();
+  P.name.textContent = 'Variables';
+  P.body.textContent = '';
+  const n = uiiRenderVars(P.body);
+  P.tag.textContent = n + (n === 1 ? ' var' : ' vars');
+  uiiRenderStates(P.body, S.all);
+  uiiChangesBox(P.body);
+  P.reset.disabled = !uiiVarEdits.size;
+  P.root.classList.add('on');
+}
+
+// P, and the header button. Leaving the mode goes back to the pinned element
+// when there is one, and closes the panel when there is not.
+function uiiToggleVars() {
+  const S = uiiState;
+  if (!S.panel) return;
+  uiiCloseVarList();
+  uiiCloseColorPicker();
+  uiiHoldPanelSize(S.panel.root);
+  S.varsMode = !S.varsMode;
+  S.panel.vars.classList.toggle('on', S.varsMode);
+  if (S.varsMode) {
+    uiiVarsPanel();
+    // Only on the switch: uiiVarsPanel also re-renders after undo/reset.
+    S.panel.body.querySelector('input.find').focus();
+  } else if (S.info) uiiRenderPanel(S.info);
+  else S.panel.root.classList.remove('on');
+}
