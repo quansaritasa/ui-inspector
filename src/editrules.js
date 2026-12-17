@@ -36,6 +36,7 @@ function uiiRuleApply(el, prop, value, d = uiiEditRule(el, prop)) {
   const m = uiiRuleOrig.get(d.style);
   if (!m.has(prop)) m.set(prop, { v: d.style.getPropertyValue(prop), p: d.style.getPropertyPriority(prop) });
   d.style.setProperty(prop, value, m.get(prop).p);
+  uiiSelCacheDirty();
   return d;
 }
 
@@ -45,6 +46,7 @@ function uiiSyncRules() {
   for (const [style, text] of uiiRuleText) style.cssText = text;
   uiiRuleText.clear();
   uiiRuleOrig.clear();
+  uiiSelCacheDirty();
   // A variable edit may live in a rule just restored, and it outlives this:
   // it belongs to the palette, not to the checkbox.
   for (const e of uiiVarEdits.values()) e.style.setProperty(e.prop, e.to, e.pri);
@@ -80,6 +82,7 @@ function uiiDeclSet(key, value, find) {
   if (!e) uiiVarEdits.set(key, e = find());
   e.to = value;
   e.style.setProperty(e.prop, value, e.pri);
+  uiiSelCacheDirty();
   if (uiiState.panel) {
     uiiState.panel.reset.disabled = false;
     uiiRefreshChanges();
@@ -114,6 +117,7 @@ function uiiVarReset() {
     if (e.from) e.style.setProperty(e.prop, e.from, e.pri); else e.style.removeProperty(e.prop);
   }
   uiiVarEdits.clear();
+  uiiSelCacheDirty();
 }
 
 // [[head, decl]] for the Changes box: "style.css :root", "--bg: #1f2937".

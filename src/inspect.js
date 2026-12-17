@@ -191,10 +191,10 @@ function uiiColorInfo(rgb, from, varMap) {
 function uiiCollect(el) {
   const cs = getComputedStyle(el);
   const r = el.getBoundingClientRect();
-  const all = uiiAllRules();
+  const all = uiiRules();
   const colorVars = uiiColorVars(el, all);
   const varMap = uiiColorVarMap(colorVars);
-  const hoverDecls = uiiHoverBgDecls(all);
+  const hoverDecls = uiiCachedHoverDecls(all);
   const bg = uiiAtRest(el, hoverDecls, () => uiiEffectiveBg(el));
   const bgInfo = Object.assign(uiiColorInfo(bg.rgb, bg.from, varMap), { el: bg.el });
   return {

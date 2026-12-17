@@ -132,12 +132,16 @@ function uiiNormColor(v) {
 function uiiColorVars(el, all) {
   const cs = getComputedStyle(el);
   const out = [];
-  for (const name of uiiVarNames(all)) {
+  for (const name of uiiCachedVarNames(all)) {
     const raw = cs.getPropertyValue(name).trim();
     if (!raw || raw.length > 120) continue; // giant gradients / data URIs: never a color
-    const rgb = uiiNormColor(raw);
-    if (!rgb) continue;
-    out.push({ name, hex: uiiToHex(rgb) });
+    let hex = uiiSelCache.norm.get(raw);
+    if (hex === undefined) {
+      const rgb = uiiNormColor(raw);
+      hex = rgb ? uiiToHex(rgb) : null;
+      uiiSelCache.norm.set(raw, hex);
+    }
+    if (hex) out.push({ name, hex });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
