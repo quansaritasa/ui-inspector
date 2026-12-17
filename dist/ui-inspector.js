@@ -3628,10 +3628,12 @@ function uiiNestSelector(parentSel, childSel) {
 // @supports / @layer / @import and CSS Nesting. Disabled sheets and inactive
 // @media / @supports blocks are skipped so variable and cascade lookups match
 // what the page actually paints right now.
+const uiiMediaSeen = new Set(); // queries the last walk evaluated; the select cache keys on their results
 function uiiAllRules() {
   const out = [];
+  uiiMediaSeen.clear();
   const matchMediaFn = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? (q) => window.matchMedia(q).matches : () => true;
+    ? (q) => { uiiMediaSeen.add(q); return window.matchMedia(q).matches; } : () => true;
   const walk = (rules, file, cond, parentSel) => {
     for (const r of rules) {
       if (r.styleSheet) {
@@ -3698,15 +3700,22 @@ function uiiNormColor(v) {
 // [{name, hex}] for every custom property whose value, resolved on this
 // element, is a color. Vars set on ancestors or :root all resolve here.
 // This is the palette the color fields offer, so it is sorted by name.
+// Resolution stays per element on purpose: custom property values inherit, so
+// the palette differs by element and cannot be cached once for the page. Only
+// the raw -> hex normalisation (uiiSelCache.norm) is cached.
 function uiiColorVars(el, all) {
   const cs = getComputedStyle(el);
   const out = [];
-  for (const name of uiiVarNames(all)) {
+  for (const name of uiiCachedVarNames(all)) {
     const raw = cs.getPropertyValue(name).trim();
     if (!raw || raw.length > 120) continue; // giant gradients / data URIs: never a color
-    const rgb = uiiNormColor(raw);
-    if (!rgb) continue;
-    out.push({ name, hex: uiiToHex(rgb) });
+    let hex = uiiSelCache.norm.get(raw);
+    if (hex === undefined) {
+      const rgb = uiiNormColor(raw);
+      hex = rgb ? uiiToHex(rgb) : null;
+      uiiSelCache.norm.set(raw, hex);
+    }
+    if (hex) out.push({ name, hex });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -3834,6 +3843,97 @@ function uiiMatchedRules(el, all) {
     }
   }
   return out;
+}
+
+// What a click re-derived from the stylesheets every time — the flattened rule
+// list, its index, the custom-property names, the :hover decls and the
+// color -> rgb normalisations — is kept here until the sheets change. A change
+// is: a different sheet list (count / ownerNode identity / adopted sheets / rule
+// counts / viewport width, which @media reads) or a <link>/<style> touched in
+// <head> (the MutationObserver). Colors resolve differently under another theme,
+// so the color cache also drops when html's class / data-theme / color-scheme moves.
+const uiiSelCache = { key: '', all: null, names: null, hover: null, norm: new Map(), mo: null, moTheme: null, dirty: false };
+const uiiNamesOf = new WeakMap();
+
+function uiiSheetKey() {
+  const sheets = document.styleSheets, adopted = document.adoptedStyleSheets || [];
+  const ids = new Map();
+  const id = (o) => { if (!ids.has(o)) ids.set(o, ids.size); return ids.get(o); };
+  const parts = [sheets.length, adopted.length, window.innerWidth];
+  for (let i = 0; i < sheets.length; i++) {
+    const sh = sheets[i];
+    let n = -1;
+    try { n = sh.cssRules ? sh.cssRules.length : 0; } catch (e) { /* cross-origin */ }
+    parts.push(id(sh.ownerNode || sh), sh.disabled ? 1 : 0, n);
+  }
+  for (let i = 0; i < adopted.length; i++) {
+    let n = -1;
+    try { n = adopted[i].cssRules.length; } catch (e) { /* unreadable */ }
+    parts.push(id(adopted[i]), n);
+  }
+  if (typeof window.matchMedia === 'function') {
+    for (const q of uiiMediaSeen) parts.push(q, window.matchMedia(q).matches ? 1 : 0);
+  }
+  return parts.join(',');
+}
+
+function uiiSelCacheWatch() {
+  const C = uiiSelCache;
+  if (C.mo || typeof MutationObserver === 'undefined') return;
+  const head = document.head || document.documentElement;
+  C.mo = new MutationObserver((list) => {
+    for (const m of list) {
+      const nodes = [...m.addedNodes || [], ...m.removedNodes || [], m.target];
+      if (nodes.some((n) => n && /^(link|style)$/i.test(n.localName || n.tagName || ''))) { C.dirty = true; return; }
+    }
+  });
+  C.mo.observe(head, { childList: true, subtree: true, attributes: true, characterData: true });
+  C.moTheme = new MutationObserver(() => { C.dirty = true; C.norm.clear(); });
+  C.moTheme.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'color-scheme', 'style'] });
+}
+
+// A rule edit changed declared values under the cache: drop what holds them.
+function uiiSelCacheDirty() {
+  uiiSelCache.hover = null;
+  uiiSelCache.names = null;
+}
+
+function uiiSelCacheStop() {
+  const C = uiiSelCache;
+  if (C.mo) C.mo.disconnect();
+  if (C.moTheme) C.moTheme.disconnect();
+  Object.assign(C, { key: '', all: null, names: null, hover: null, mo: null, moTheme: null, dirty: false });
+  C.norm.clear();
+}
+
+// Every active rule, from the cache while the sheets are as they were.
+function uiiRules() {
+  const C = uiiSelCache;
+  uiiSelCacheWatch();
+  if (C.all && !C.dirty && uiiSheetKey() === C.key) return C.all;
+  C.all = uiiAllRules();
+  C.key = uiiSheetKey(); // after the walk: it folds in the media queries the walk hit
+  C.dirty = false;
+  C.hover = null;
+  C.names = null;
+  C.norm.clear();
+  return C.all;
+}
+
+function uiiCachedVarNames(all) {
+  const C = uiiSelCache;
+  if (all === C.all && C.names) return C.names;
+  const names = uiiVarNames(all);
+  if (all === C.all) C.names = names;
+  return names;
+}
+
+function uiiCachedHoverDecls(all) {
+  const C = uiiSelCache;
+  if (all === C.all && C.hover) return C.hover;
+  const decls = uiiHoverBgDecls(all);
+  if (all === C.all) C.hover = decls;
+  return decls;
 }
 
 /* ================= which source files mention this element =================
@@ -4048,59 +4148,12 @@ function uiiPath(el) {
 function uiiEffectiveBg(el) {
   let n = el;
   while (n && n !== document.documentElement) {
-    const v = getComputedStyle(n).backgroundColor;
+    const v = uiiRestBg.has(n) ? uiiRestBg.get(n) : getComputedStyle(n).backgroundColor;
     if (!uiiIsTransparent(v)) return { rgb: v, from: n === el ? null : uiiSegment(n), el: n };
     n = n.parentElement;
   }
   const v = getComputedStyle(document.documentElement).backgroundColor;
   return { rgb: uiiIsTransparent(v) ? 'transparent' : v, from: 'html', el: document.documentElement };
-}
-
-// The :hover / :active rules that paint a background, read once per collect.
-function uiiHoverBgDecls(all) {
-  const out = [];
-  for (const { rule, selectorText } of all) {
-    const sel = selectorText || rule.selectorText;
-    if (!/:(hover|active)/.test(sel)) continue;
-    const m = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/.exec(rule.style.cssText);
-    if (m) out.push({ rule, selectorText: sel, value: m[1].replace(/\s*!important\s*$/, '').trim() });
-  }
-  return out;
-}
-
-// Those among them that apply to el. A member's `:hover`/`:active` taken out is
-// what el matches while the pointer is elsewhere; `state` is which one it
-// waits for (`:active` wins when both are named) and `now` whether the pointer
-// makes it apply this moment. A member with `:not(:hover)` is a resting rule.
-function uiiHoverBgRules(el, decls) {
-  const out = [];
-  for (const d of decls) {
-    for (const part of uiiSplitSelectors(d.selectorText || d.rule.selectorText)) {
-      const s = part.trim();
-      if (!/:(hover|active)/.test(s) || /:not\(:(hover|active)/.test(s)) continue;
-      let hit = false, now = false;
-      try { hit = el.matches(s.replace(/:(hover|active)/g, '') || '*'); now = el.matches(s); } catch (e) { continue; }
-      if (hit) { out.push({ ...d, now, state: s.includes(':active') ? 'active' : 'hover' }); break; }
-    }
-  }
-  return out;
-}
-
-// Run fn with the pointer's :hover background rules blanked, so the cascade
-// reads as it does with the pointer elsewhere: while it is over el, the element
-// that paints the background (el or an ancestor) wins with its :hover color.
-// Synchronous, rules put back at once: nothing repaints in between.
-function uiiAtRest(el, decls, fn) {
-  const live = new Set();
-  for (let n = el; n; n = n.parentElement) uiiHoverBgRules(n, decls).forEach((h) => h.now && live.add(h.rule));
-  if (!live.size) return fn();
-  const saved = [...live].map((r) => [r, r.style.cssText]);
-  try {
-    live.forEach((r) => { r.style.cssText = ''; });
-    return fn();
-  } finally {
-    saved.forEach(([r, t]) => { r.style.cssText = t; });
-  }
 }
 
 // What each pointer state paints, as {hover, active} color records (a state
@@ -4127,10 +4180,10 @@ function uiiColorInfo(rgb, from, varMap) {
 function uiiCollect(el) {
   const cs = getComputedStyle(el);
   const r = el.getBoundingClientRect();
-  const all = uiiAllRules();
+  const all = uiiRules();
   const colorVars = uiiColorVars(el, all);
   const varMap = uiiColorVarMap(colorVars);
-  const hoverDecls = uiiHoverBgDecls(all);
+  const hoverDecls = uiiCachedHoverDecls(all);
   const bg = uiiAtRest(el, hoverDecls, () => uiiEffectiveBg(el));
   const bgInfo = Object.assign(uiiColorInfo(bg.rgb, bg.from, varMap), { el: bg.el });
   return {
@@ -4163,6 +4216,131 @@ function uiiCollect(el) {
     colorVars, // the palette the color fields offer (cssvars.js)
     all, // every stylesheet rule, reused for the text children's lookups
   };
+}
+
+// The :hover / :active rules that paint a background, read once per collect.
+function uiiHoverBgDecls(all) {
+  const out = [];
+  for (const { rule, selectorText } of all) {
+    const sel = selectorText || rule.selectorText;
+    if (!/:(hover|active)/.test(sel)) continue;
+    const m = /(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/.exec(rule.style.cssText);
+    if (m) out.push({ rule, selectorText: sel, value: m[1].replace(/\s*!important\s*$/, '').trim() });
+  }
+  return out;
+}
+
+// Those among them that apply to el. A member's `:hover`/`:active` taken out is
+// what el matches while the pointer is elsewhere; `state` is which one it
+// waits for (`:active` wins when both are named) and `now` whether the pointer
+// makes it apply this moment. A member with `:not(:hover)` is a resting rule.
+// Each decl's selector parts with :hover/:active taken out, worked out once
+// (rules live as long as the sheet) instead of per element per click.
+const uiiHoverPartsOf = new WeakMap();
+function uiiHoverParts(d) {
+  const text = d.selectorText || d.rule.selectorText;
+  let c = uiiHoverPartsOf.get(d);
+  if (c && c.text === text) return c.parts;
+  const parts = [];
+  for (const part of uiiSplitSelectors(text)) {
+    const s = part.trim();
+    if (!/:(hover|active)/.test(s) || /:not\(:(hover|active)/.test(s)) continue;
+    parts.push({ sel: s, rest: s.replace(/:(hover|active)/g, '') || '*', state: s.includes(':active') ? 'active' : 'hover' });
+  }
+  uiiHoverPartsOf.set(d, { text, parts });
+  return parts;
+}
+
+function uiiHoverBgRules(el, decls) {
+  const out = [];
+  for (const d of decls) {
+    for (const p of uiiHoverParts(d)) {
+      let hit = false, now = false;
+      try { hit = el.matches(p.rest); now = el.matches(p.sel); } catch (e) { continue; }
+      if (hit) { out.push({ ...d, now, state: p.state }); break; }
+    }
+  }
+  return out;
+}
+
+// The ancestors whose live :hover background is read as their resting one while
+// uiiAtRest runs; uiiEffectiveBg consults it. No stylesheet is written.
+const uiiRestBg = new Map();
+
+// Specificity of one selector as a comparable number (ids, then classes /
+// attributes / pseudo-classes, then tags).
+function uiiSpec(s) {
+  const t = s.replace(/\[[^\]]*\]|::?[\w-]+(\([^)]*\))?/g, ' :');
+  const n = (re) => (t.match(re) || []).length;
+  const pseudo = n(/ :/g);
+  return n(/#[\w-]+/g) * 10000 + (n(/\.[\w-]+/g) + pseudo) * 100 + n(/(?:^|[\s>+~])[a-zA-Z][\w-]*/g);
+}
+
+// A declared background as an rgb color: a bare color, or the first color
+// token of the shorthand; var(--x) resolves through n's custom properties.
+function uiiRestColor(n, style) {
+  let v = style.getPropertyValue('background-color');
+  if (!v) {
+    const m = /(?:^|;)\s*background\s*:\s*([^;]+)/.exec(style.cssText);
+    v = m ? m[1].replace(/\s*!important\s*$/, '') : '';
+  }
+  const toks = v.match(/(?:[^\s(]|\([^)]*\))+/g) || [];
+  for (let t of toks) {
+    const ref = /^var\((--[\w-]+)/.exec(t);
+    if (ref) t = getComputedStyle(n).getPropertyValue(ref[1]).trim();
+    const c = t && uiiNormColor(t);
+    if (c) return c;
+  }
+  return 'rgba(0, 0, 0, 0)';
+}
+
+// What n paints while the pointer is elsewhere: its winning matched rule that
+// is not a :hover / :active one (important, then specificity, then order).
+function uiiRestOf(n) {
+  const all = uiiRules();
+  let best = null, rank = null;
+  uiiMatchedRules(n, all).forEach((m, i) => {
+    if (/:(hover|active)/.test(m.selector) && !/:not\(:(hover|active)/.test(m.selector)) return;
+    if (!m.style.getPropertyValue('background-color') && !/(?:^|;)\s*background\s*:/.test(m.style.cssText)) return;
+    const imp = /background(-color)?\s*:[^;]*!important/.test(m.style.cssText) ? 1 : 0;
+    const r = [imp, uiiSpec(m.selector), i];
+    if (!rank || r[0] > rank[0] || (r[0] === rank[0] && (r[1] > rank[1] || (r[1] === rank[1] && r[2] > rank[2])))) { best = m; rank = r; }
+  });
+  return best ? uiiRestColor(n, best.style) : uiiUaBg(n);
+}
+
+// No readable rule paints n at rest, so what is left is the UA stylesheet
+// (a <button>'s ButtonFace): read it off a fresh element of the same tag in
+// the shadow root, where no page rule reaches. A color from a cross-origin
+// sheet we cannot read stays invisible to us; that limit is accepted.
+function uiiUaBg(n) {
+  const host = uiiState.shadow;
+  if (!host || !n.localName) return 'rgba(0, 0, 0, 0)';
+  const t = document.createElement(n.localName);
+  host.appendChild(t);
+  try { return getComputedStyle(t).backgroundColor || 'rgba(0, 0, 0, 0)'; } finally { t.remove(); }
+}
+
+// Run fn with the pointer's :hover background rules read as not applying, so
+// the cascade reads as it does with the pointer elsewhere: while it is over
+// el, the element that paints the background (el or an ancestor) wins with its
+// :hover color. The resting color is resolved from the matched rules; the
+// sheets are never written (that forced a page-wide style recalc, twice).
+function uiiAtRest(el, decls, fn) {
+  const live = [];
+  for (let n = el; n; n = n.parentElement) {
+    if (n.style && (n.style.backgroundColor || n.style.background)) continue; // inline beats :hover
+    if (uiiHoverBgRules(n, decls).some((h) => h.now)) live.push(n);
+  }
+  if (!live.length) return fn();
+  const prev = new Map(uiiRestBg);
+  try {
+    live.forEach((n) => uiiRestBg.set(n, uiiRestOf(n)));
+    return fn();
+  } finally {
+    uiiRestBg.clear();
+    prev.forEach((v, k) => uiiRestBg.set(k, v));
+  }
 }
 
 /* ================= occlusion: is a fixed layer painting over it? =================
@@ -5127,6 +5305,7 @@ function uiiRuleApply(el, prop, value, d = uiiEditRule(el, prop)) {
   const m = uiiRuleOrig.get(d.style);
   if (!m.has(prop)) m.set(prop, { v: d.style.getPropertyValue(prop), p: d.style.getPropertyPriority(prop) });
   d.style.setProperty(prop, value, m.get(prop).p);
+  uiiSelCacheDirty();
   return d;
 }
 
@@ -5136,6 +5315,7 @@ function uiiSyncRules() {
   for (const [style, text] of uiiRuleText) style.cssText = text;
   uiiRuleText.clear();
   uiiRuleOrig.clear();
+  uiiSelCacheDirty();
   // A variable edit may live in a rule just restored, and it outlives this:
   // it belongs to the palette, not to the checkbox.
   for (const e of uiiVarEdits.values()) e.style.setProperty(e.prop, e.to, e.pri);
@@ -5171,6 +5351,7 @@ function uiiDeclSet(key, value, find) {
   if (!e) uiiVarEdits.set(key, e = find());
   e.to = value;
   e.style.setProperty(e.prop, value, e.pri);
+  uiiSelCacheDirty();
   if (uiiState.panel) {
     uiiState.panel.reset.disabled = false;
     uiiRefreshChanges();
@@ -5205,6 +5386,7 @@ function uiiVarReset() {
     if (e.from) e.style.setProperty(e.prop, e.from, e.pri); else e.style.removeProperty(e.prop);
   }
   uiiVarEdits.clear();
+  uiiSelCacheDirty();
 }
 
 // [[head, decl]] for the Changes box: "style.css :root", "--bg: #1f2937".
@@ -6343,7 +6525,7 @@ function uiiColorCard(info) {
 function uiiPageVars(all) {
   const cs = getComputedStyle(document.documentElement);
   const out = [];
-  for (const name of uiiVarNames(all)) {
+  for (const name of uiiCachedVarNames(all)) {
     const value = cs.getPropertyValue(name).trim();
     if (!value) continue;
     out.push({ name, value, hex: uiiRowHex(value) });
@@ -6529,7 +6711,7 @@ async function uiiImportVars() {
 function uiiVarsPanel() {
   const S = uiiState, P = S.panel;
   if (!P) return;
-  S.all = uiiAllRules();
+  S.all = uiiRules();
   P.name.textContent = 'Variables';
   P.body.textContent = '';
   const n = uiiRenderVars(P.body);
@@ -7094,6 +7276,7 @@ function uiiUndoSync() {
 function uiiUndoRunVar(e) {
   if (e.had) { uiiDeclSet(e.name, e.to); return; }
   const v = uiiVarEdits.get(e.name);
+  uiiSelCacheDirty();
   if (v) { if (v.from) v.style.setProperty(v.prop, v.from, v.pri); else v.style.removeProperty(v.prop); }
   uiiVarEdits.delete(e.name);
 }
@@ -7264,10 +7447,17 @@ function uiiRenderTree() {
 function uiiTreeReveal(el) {
   const P = uiiState.panel;
   if (!P || !P.tree || P.tree.hidden) return;
+  let opened = false;
   for (let p = el && el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
-    uiiTreeOpen.add(p);
+    if (!uiiTreeOpen.has(p)) { uiiTreeOpen.add(p); opened = true; }
   }
-  uiiRenderTree();
+  // Nothing opened and the element already has a row: the tree is as it was,
+  // so only the .on mark moves (a page mutation rebuilds on its own timer).
+  const have = !opened && [...P.tree.children].find((r) => r.uii === el);
+  if (have) {
+    P.tree.querySelectorAll('.tr.on').forEach((r) => r.classList.remove('on'));
+    have.classList.add('on');
+  } else uiiRenderTree();
   const row = P.tree.querySelector('.tr.on');
   // Guarded: this runs inside every uiiSelect, and a host without
   // scrollIntoView (a test DOM, an old webview) must not break pinning.
@@ -8007,6 +8197,7 @@ function uiiDisable() {
   const S = uiiState;
   if (!S.on) return;
   S.on = false;
+  uiiSelCacheStop();
   clearTimeout(S.badgeTimer);
   clearTimeout(S.ptrTimer);
   clearTimeout(S.hintTimer);
@@ -8055,6 +8246,7 @@ function uiiDestroy() {
   uiiState.bound = false;
   uiiState.sources = null;
   uiiState.all = null;
+  uiiSelCacheStop();
   if (uiiState.edits) uiiState.edits.clear();
   uiiState.edits = null;
   uiiVarEdits.clear();
