@@ -86,7 +86,19 @@ function uiiRestOf(n) {
     const r = [imp, uiiSpec(m.selector), i];
     if (!rank || r[0] > rank[0] || (r[0] === rank[0] && (r[1] > rank[1] || (r[1] === rank[1] && r[2] > rank[2])))) { best = m; rank = r; }
   });
-  return best ? uiiRestColor(n, best.style) : 'rgba(0, 0, 0, 0)';
+  return best ? uiiRestColor(n, best.style) : uiiUaBg(n);
+}
+
+// No readable rule paints n at rest, so what is left is the UA stylesheet
+// (a <button>'s ButtonFace): read it off a fresh element of the same tag in
+// the shadow root, where no page rule reaches. A color from a cross-origin
+// sheet we cannot read stays invisible to us; that limit is accepted.
+function uiiUaBg(n) {
+  const host = uiiState.shadow;
+  if (!host || !n.localName) return 'rgba(0, 0, 0, 0)';
+  const t = document.createElement(n.localName);
+  host.appendChild(t);
+  try { return getComputedStyle(t).backgroundColor || 'rgba(0, 0, 0, 0)'; } finally { t.remove(); }
 }
 
 // Run fn with the pointer's :hover background rules read as not applying, so

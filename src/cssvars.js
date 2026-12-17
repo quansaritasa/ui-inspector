@@ -131,6 +131,9 @@ function uiiNormColor(v) {
 // [{name, hex}] for every custom property whose value, resolved on this
 // element, is a color. Vars set on ancestors or :root all resolve here.
 // This is the palette the color fields offer, so it is sorted by name.
+// Resolution stays per element on purpose: custom property values inherit, so
+// the palette differs by element and cannot be cached once for the page. Only
+// the raw -> hex normalisation (uiiSelCache.norm) is cached.
 function uiiColorVars(el, all) {
   const cs = getComputedStyle(el);
   const out = [];
