@@ -384,13 +384,9 @@ The panel's **Where to edit** rows name the files to open:
 
 ## Development
 
-Sources live in `src/` in the fixed order `build.js` lists (`styles`,
-`stylesedit`, `bounce`, `format`, `matchstyle`, `cssvars`, `sources`, `inspect`,
-`occlusion`, `overlay`, `toast`, `spacing`, `events`, `editrows`, `editquery`,
-`editrules`, `edittext`, `editvar`, `editnum`, `editnumslot`, `colorpick`,
-`editcolor`, `editcolorfield`, `editvars`, `editinherit`, `editprops`,
-`editcascade`, `editfields`, `content`, `undo`, `tree`, `panelhead`, `panel`,
-`autoid`, `keys`, `core`). Run `node build.js` to regenerate
+Sources live in `src/<feature>/` folders (`app`, `edit`, `inspect`, `overlay`,
+`panel`, `skin`), concatenated in the fixed order `build.js` lists; `bounce.js`
+stays standalone at `src/`. Run `node build.js` to regenerate
 `dist/ui-inspector.js` (and validate syntax and top-level symbol uniqueness). Do
 not edit the `dist` file by hand. The same run copies the build into `extension/`
 and writes `package.json`'s version into `extension/manifest.json`, so neither

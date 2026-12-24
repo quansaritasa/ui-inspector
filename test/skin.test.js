@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'skin.js'), 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'skin', 'skin.js'), 'utf8');
 const { UII_SKIN_TOKENS: T, UII_SKIN_PAIRS: P, UII_SKIN: CSS } = vm.runInNewContext(src + ';({UII_SKIN_TOKENS,UII_SKIN_PAIRS,UII_SKIN})');
 
 const lum = (hex) => {
