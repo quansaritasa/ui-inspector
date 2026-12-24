@@ -385,7 +385,7 @@ The panel's **Where to edit** rows name the files to open:
 ## Development
 
 Sources live in `src/` in the fixed order `build.js` lists (`styles`,
-`styles2`, `bounce`, `format`, `matchstyle`, `cssvars`, `sources`, `inspect`,
+`stylesedit`, `bounce`, `format`, `matchstyle`, `cssvars`, `sources`, `inspect`,
 `occlusion`, `overlay`, `toast`, `spacing`, `events`, `editrows`, `editquery`,
 `editrules`, `edittext`, `editvar`, `editnum`, `editnumslot`, `colorpick`,
 `editcolor`, `editcolorfield`, `editvars`, `editinherit`, `editprops`,
