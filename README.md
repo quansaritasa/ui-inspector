@@ -391,7 +391,7 @@ stays standalone at `src/`. Run `node build.js` to regenerate
 not edit the `dist` file by hand. The same run copies the build into `extension/`
 and writes `package.json`'s version into `extension/manifest.json`, so neither
 the injected copy nor the number Chrome shows is a second place to bump. Run
-`npm test` to execute the test suite.
+`npm test` to execute the test suite: tests live in `test/<feature>/` mirroring `src/`, and `npm test` walks them recursively.
 
 ## License
 

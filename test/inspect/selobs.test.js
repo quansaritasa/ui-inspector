@@ -1,6 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { createEnv, makeStyle } = require('./harness');
+const { createEnv, makeStyle } = require('../harness');
 
 const sheet = (n, vars) => ({
   href: 'https://app.example.com/app.css',
@@ -24,7 +24,7 @@ describe('select cache observers', () => {
     env.UIInspector.select(btn);
     return { env, btn, C: env.uii.uiiSelCache };
   };
-  it('a <style> touched in head drops the rule list', () => {
+  it('drops the rule list when a <style> is touched in head', () => {
     const { env, btn, C } = start();
     const first = env.uii.uiiState.info.all;
     C.mo.cb([{ addedNodes: [{ localName: 'style' }], removedNodes: [], target: env.doc.head }]);
@@ -33,12 +33,12 @@ describe('select cache observers', () => {
     assert.notEqual(env.uii.uiiState.info.all, first);
     assert.equal(C.dirty, false);
   });
-  it('a non-sheet head mutation leaves the cache alone', () => {
+  it('leaves the cache alone on a non-sheet head mutation', () => {
     const { env, C } = start();
     C.mo.cb([{ addedNodes: [{ localName: 'meta' }], removedNodes: [], target: { localName: 'meta' } }]);
     assert.equal(C.dirty, false);
   });
-  it('a theme change marks dirty and clears the color cache', () => {
+  it('marks dirty and clears the color cache on a theme change', () => {
     const { C } = start();
     C.norm.set('x', '#000000');
     C.moTheme.cb([]);
@@ -47,25 +47,8 @@ describe('select cache observers', () => {
   });
 });
 
-describe('tree reselect', () => {
-  it('moves .on without rebuilding the rows', () => {
-    const env = createEnv({ styleSheets: [sheet(5, 3)] });
-    const a = env.doc.createElement('div'), b = env.doc.createElement('div');
-    env.doc.body.append(a, b);
-    env.UIInspector.select(a);
-    const u = env.uii, P = u.uiiState.panel;
-    P.tree.hidden = false;
-    u.uiiRenderTree();
-    u.uiiTreeReveal(a);
-    const rows = [...P.tree.children];
-    assert.ok(rows.length >= 2);
-    u.uiiTreeReveal(b);
-    assert.deepEqual([...P.tree.children], rows);
-  });
-});
-
 describe('select writes no stylesheet', () => {
-  it('UIInspector.select on a hovered button never writes CSSRule.style', () => {
+  it('never writes CSSRule.style when selecting a hovered button', () => {
     // uiiProbeAll still writes (and restores) a candidate rule once per field;
     // only the at-rest path must not.
     const bad = [];
@@ -86,7 +69,7 @@ describe('select writes no stylesheet', () => {
     env.UIInspector.select(btn);
     assert.deepEqual(bad, []);
   });
-  it('a button with only a hover rule asks the UA background when no rule paints it', () => {
+  it('asks the UA background for a button with only a hover rule when no rule paints it', () => {
     const env = createEnv({ styleSheets: [{ href: 'https://app.example.com/a.css', cssRules: [{ selectorText: '.x:hover', style: makeStyle('background-color: #eeeeee;') }] }] });
     const btn = env.doc.createElement('button');
     btn.className = 'x';
