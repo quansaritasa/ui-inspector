@@ -48,6 +48,22 @@ function uiiCheck(key, text, title, then) {
   return lab;
 }
 
+// A small copy key; `get` is read at click time, so an edited value copies as shown.
+function uiiCopyKey(get, ui, what) {
+  const btn = uiiEl('button', 'cpy', '⧉', ui);
+  btn.title = 'Copy ' + what;
+  btn.addEventListener('click', () => uiiCopy(get(), btn, '✅'));
+  return btn;
+}
+
+// The id row: the id, then the copy key at the right edge of the row.
+function uiiIdRow(id) {
+  const row = uiiRow('ID', id);
+  row.lastChild.classList.add('hasbtn');
+  row.lastChild.appendChild(uiiCopyKey(() => id, 'copy-element-id', 'the id'));
+  return row;
+}
+
 function uiiRow(k, v, swatchHex) {
   const row = uiiEl('div', 'row', undefined, 'row-' + uiiSlug(k));
   row.appendChild(uiiEl('span', 'k', k));
@@ -79,7 +95,7 @@ function uiiRenderPanel(info) {
   idHead.append(uiiCheck('autoCopy', ' Auto copy', 'Copy the ID line on every click, no Cmd/Ctrl needed', uiiAutoCopySave), copyAI, ...uiiMatchBtn());
   b.appendChild(idHead);
   b.appendChild(uiiRow('Selector', info.path));
-  if (info.id) b.appendChild(uiiRow('id', info.id));
+  if (info.id) b.appendChild(uiiIdRow(info.id));
   if (info.classes.length) b.appendChild(uiiRow('class', info.classes.join(' ')));
   const textRow = uiiTextContentField(info);
   if (textRow) b.appendChild(textRow);

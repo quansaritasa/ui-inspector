@@ -56,7 +56,9 @@ function uiiTextContentField(info) {
   box.title = 'Type to change the words on screen — ↺ Reset puts them back';
   box.value = ve ? ve.value : info.textNode.data.trim();
   box.addEventListener('input', () => uiiSetText(info, box.value));
-  row.appendChild(box);
+  const val = uiiEl('span', 'v hasbtn');
+  val.append(box, uiiCopyKey(() => box.value, 'copy-text', 'the text'));
+  row.appendChild(val);
   return row;
 }
 

@@ -24,7 +24,7 @@ function uiiMount() {
   const host = document.createElement('div');
   host.setAttribute('data-uii', '');
   const sh = host.attachShadow({ mode: 'open' });
-  uiiAttachStyles(sh, UII_CSS + UII_CSS2 + UII_CP_CSS + UII_CP_TWEAKS);
+  uiiAttachStyles(sh, UII_CSS + UII_CSS2 + UII_CP_CSS + UII_CP_TWEAKS + UII_SKIN);
   const mk = (cls) => { const d = document.createElement('div'); d.className = cls; sh.appendChild(d); return d; };
   S.layer = mk('layer');
   S.hoverBox = mk('hover');
