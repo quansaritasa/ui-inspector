@@ -393,6 +393,14 @@ and writes `package.json`'s version into `extension/manifest.json`, so neither
 the injected copy nor the number Chrome shows is a second place to bump. Run
 `npm test` to execute the test suite: tests live in `test/<feature>/` mirroring `src/`, and `npm test` walks them recursively.
 
+Docs:
+
+- [`docs/structure.md`](docs/structure.md) — repo map, build order
+- [`docs/tests.md`](docs/tests.md) — run tests, Ids, add a test
+- [`docs/pages/panel.md`](docs/pages/panel.md) — the details panel
+- [`docs/contracts.md`](docs/contracts.md) — promises that must not break
+- [`docs/porting.md`](docs/porting.md) — carry it elsewhere, move code
+
 ## License
 
 [MIT](LICENSE) © Quan Dao
