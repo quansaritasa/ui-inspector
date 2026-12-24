@@ -12,7 +12,7 @@ Public API, keyboard and ids: the entry the page talks to. Part of the [source m
 
 ## May import
 
-The code is one IIFE, so "import" means "references globals defined in". Observed today, not enforced: `edit`, `inspect`, `overlay`, `panel` (observed, not enforced).
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: `edit`, `inspect`, `overlay`, `panel`.
 
 Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../build.js)).
 

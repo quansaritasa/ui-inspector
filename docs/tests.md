@@ -24,7 +24,7 @@ Zero dependencies: Node's built-in runner and a hand-made DOM stub ([`test/harne
 | PNL | `test/panel/` |
 | SKN | `test/skin/` |
 
-Two describe titles repeat across files (CSSOM traversal; parsing, colors, SVG) because an older single file was split. The Feature column names the area, not the title.
+Two describe titles repeat across files (CSSOM traversal; parsing, colors, SVG). The Feature column names the area, not the title.
 
 ## All tests
 
@@ -36,6 +36,11 @@ Two describe titles repeat across files (CSSOM traversal; parsing, colors, SVG) 
 | APP-4 | Page variables | [`lifecycle.test.js`](../test/app/lifecycle.test.js) | `varsMode` resets on disable so Page variables opens on first press after reopen |
 | APP-5 | Teardown | [`lifecycle.test.js`](../test/app/lifecycle.test.js) | Observers disconnect and caches clear on unmount and destroy |
 | BLD-1 | Packaging | [`packaging.test.js`](../test/build/packaging.test.js) | dist, extension copy, d.ts and manifest version stay in sync |
+| BLD-2 | ORDER | [`layout.test.js`](../test/build/layout.test.js) | `ORDER` lists every `src` file once and every entry has a file |
+| BLD-3 | Folder size | [`layout.test.js`](../test/build/layout.test.js) | No `src` or `test` folder holds more than 12 files; every `src` folder has a README |
+| BLD-4 | Layers | [`layout.test.js`](../test/build/layout.test.js) | `skin` and `bounce` are leaves; folder-to-folder references match the pinned map |
+| BLD-5 | Docs pages | [`docs.test.js`](../test/build/docs.test.js) | Every `docs/pages` page has tests and links their README |
+| BLD-6 | History words | [`docs.test.js`](../test/build/docs.test.js) | Spec docs and READMEs carry no history words |
 | EDT-1 | Color field | [`colorfield.test.js`](../test/edit/colorfield.test.js) | Compact color row does not overwrite the main `uiiCpPair` slot |
 | EDT-2 | Own rules | [`editdecl.test.js`](../test/edit/editdecl.test.js) | `uiiOwnRules` matches Tailwind escaped classes and rejects `:not()` false positives |
 | EDT-3 | Probe | [`probe.test.js`](../test/edit/probe.test.js) | Probes non-length properties (border-top-style, display) and restores styles in `finally` |

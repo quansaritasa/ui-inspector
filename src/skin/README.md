@@ -12,7 +12,7 @@ Styles and colour tokens. Part of the [source map](../README.md).
 
 ## May import
 
-The code is one IIFE, so "import" means "references globals defined in". Observed today, not enforced: nothing (no references to other folders).
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: nothing (no references to other folders).
 
 Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../build.js)).
 

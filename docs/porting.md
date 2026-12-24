@@ -1,5 +1,5 @@
 # Porting
-
+2. Update its path in `ORDER` in [`build.js`](../build.js); keep it in a folder with room (at most 12 files).
 Carry the inspector somewhere else, or move code inside it.
 
 ## What to carry
@@ -32,5 +32,5 @@ Build them with `node build.js` (or `npm test`, which builds first).
 2. Update its path in `ORDER` in [`build.js`](../build.js).
 3. Move or add the test under the mirrored `test/<feature>/` with the next Id for that prefix (see [tests](tests.md)).
 4. Add the row in the folder's `test/<feature>/README.md` and in `docs/tests.md`.
-5. Add the file to the `## Owns` table of its `src/<feature>/README.md`, and remove it from the old one.
+5. Add the file to the `## Owns` table of its `src/<feature>/README.md`, and remove it from the README that listed it.
 6. Run `npm test`.

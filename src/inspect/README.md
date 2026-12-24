@@ -18,7 +18,7 @@ Reading facts: element data, stylesheet lookups, "Copy for AI" text. Part of the
 
 ## May import
 
-The code is one IIFE, so "import" means "references globals defined in". Observed today, not enforced: `app`, `edit`, `overlay`, `panel` (observed, not enforced).
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: `app`, `edit`, `overlay`, `panel`.
 
 Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../build.js)).
 

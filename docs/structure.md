@@ -21,7 +21,7 @@ Map of the repo. Source folders each have a README with `Owns`, `May import` and
 | Folder | Role |
 |---|---|
 | [`src/app/`](../src/app/README.md) | The public API, the keyboard shortcut and the id pass. The entry the page talks to. |
-| [`src/edit/`](../src/edit/README.md) | Live editing: number, color and text fields, variables, states, undo, apply-to-similar. The biggest folder. |
+| [`src/edit/`](../src/edit/README.md) | Live editing: number, color and text fields, variables, states, undo, apply-to-similar. Split into `number/`, `color/` and `vars/` subfolders. |
 | [`src/inspect/`](../src/inspect/README.md) | Reading: element facts, stylesheet walks, rule index and cache, "Copy for AI" text. |
 | [`src/overlay/`](../src/overlay/README.md) | What is drawn over the page: the `data-uii` host, outlines, spacing bands, pointer events, top layer, toast. |
 | [`src/panel/`](../src/panel/README.md) | The details panel: header, DOM tree, rows. See [the panel page](pages/panel.md). |
@@ -31,7 +31,7 @@ Map of the repo. Source folders each have a README with `Owns`, `May import` and
 
 ## Who references whom
 
-There are no imports: the build joins everything into one scope, so "references" means a folder uses a global defined in another. Observed today, not enforced.
+There are no imports: the build joins everything into one scope, so "references" means a folder uses a global defined in another. Pinned by BLD-4 in `test/build/layout.test.js`: a new edge fails the test.
 
 | Folder | References |
 |---|---|
@@ -53,5 +53,7 @@ Why order matters: a top-level `const` runs when the file loads, so a `const` th
 
 ## Rules
 
-- Code files stay at or under 200 lines. Split into a "continued" file (as `editnum.js` / `editstep.js`) and add it to `ORDER`.
+- Code files stay at or under 200 lines. Split into a "continued" file (as `number/editnum.js` / `number/editstep.js`) and add it to `ORDER`.
 - Edit `src/`, never `dist/` or `extension/ui-inspector.js`.
+- No folder under `src/` or `test/` holds more than 12 files (README.md not counted), and every `src/` folder has a `README.md` (BLD-3). `src/edit/` keeps its fields in the `number/`, `color/` and `vars/` subfolders.
+- Every `src/**/*.js` file appears once in `ORDER` (BLD-2).

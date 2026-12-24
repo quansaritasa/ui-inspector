@@ -193,7 +193,7 @@ div.jira-comment.jira-comment-reply > div.jira-comment-body
 #grid
 ```
 
-The chain from `<body>` used to be spelled out, six wrappers deep:
+The chain from `<body>` was spelled out, six wrappers deep:
 
 ```
 div.jira-panel-body > div.jira-comments > div.jira-comments-list >

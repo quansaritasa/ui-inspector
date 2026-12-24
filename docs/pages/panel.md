@@ -40,3 +40,5 @@ The one surface the inspector draws. Pin an element and the panel shows its fact
 ## Skin tokens
 
 Colours and sizes come from [`src/skin/`](../../src/skin/README.md): base sheets in `styles.js` and `stylesedit.js`, the dense light/dark override and the `UII_SKIN_TOKENS` palette in `skin.js`. The skin test (SKN-1 to SKN-3 in [tests](../tests.md)) checks contrast and token coverage.
+
+Tests: [`test/panel/`](../../test/panel/README.md) (PNL in [tests](../tests.md)).

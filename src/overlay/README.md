@@ -16,7 +16,7 @@ What is drawn over the page: host, outlines, spacing, top layer, events. Part of
 
 ## May import
 
-The code is one IIFE, so "import" means "references globals defined in". Observed today, not enforced: `app`, `edit`, `inspect`, `panel`, `skin`, `bounce` (observed, not enforced).
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: `app`, `edit`, `inspect`, `panel`, `skin`, `bounce`.
 
 Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../build.js)).
 
