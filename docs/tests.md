@@ -21,6 +21,7 @@ Zero dependencies: Node's built-in runner and a hand-made DOM stub ([`test/harne
 | BLD | `test/build/` |
 | EDT | `test/edit/` |
 | INS | `test/inspect/` |
+| OVL | `test/overlay/` |
 | PNL | `test/panel/` |
 | SKN | `test/skin/` |
 
@@ -37,10 +38,17 @@ Two describe titles repeat across files (CSSOM traversal; parsing, colors, SVG).
 | APP-5 | Teardown | [`lifecycle.test.js`](../test/app/lifecycle.test.js) | Observers disconnect and caches clear on unmount and destroy |
 | BLD-1 | Packaging | [`packaging.test.js`](../test/build/packaging.test.js) | dist, extension copy, d.ts and manifest version stay in sync |
 | BLD-2 | ORDER | [`layout.test.js`](../test/build/layout.test.js) | `ORDER` lists every `src` file once and every entry has a file |
-| BLD-3 | Folder size | [`layout.test.js`](../test/build/layout.test.js) | No `src` or `test` folder holds more than 12 files; every `src` folder has a README |
-| BLD-4 | Layers | [`layout.test.js`](../test/build/layout.test.js) | `skin` and `bounce` are leaves; folder-to-folder references match the pinned map |
-| BLD-5 | Docs pages | [`docs.test.js`](../test/build/docs.test.js) | Every `docs/pages` page has tests and links their README |
-| BLD-6 | History words | [`docs.test.js`](../test/build/docs.test.js) | Spec docs and READMEs carry no history words |
+| BLD-3 | Folder size | [`layout.test.js`](../test/build/layout.test.js) | No `src` or `test` folder holds more than 12 files |
+| BLD-4 | READMEs | [`layout.test.js`](../test/build/layout.test.js) | Every `src` and `test` folder has a `README.md` |
+| BLD-5 | File length | [`layout.test.js`](../test/build/layout.test.js) | No `src` or `test` JS file exceeds 200 lines (except `test/harness.js`) |
+| BLD-6 | Leaf layers | [`layout.test.js`](../test/build/layout.test.js) | `skin` and `bounce` reference no other feature; `inspect` references only `app` |
+| BLD-7 | Skin & bounce callers | [`layout.test.js`](../test/build/layout.test.js) | Only `overlay` and `panel` reference `skin`; only `overlay` references `bounce` |
+| BLD-8 | Layer map | [`layout.test.js`](../test/build/layout.test.js) | Folder references match the pinned `ALLOWED` map |
+| BLD-9 | Edit subfolders | [`layout.test.js`](../test/build/layout.test.js) | `edit/color` and `edit/vars` do not depend on `edit/number` |
+| BLD-10 | Source map | [`layout.test.js`](../test/build/layout.test.js) | `srcmap` strips comments/strings, parses multi-declarator lines, and isolates root files |
+| BLD-11 | Docs pages | [`docs.test.js`](../test/build/docs.test.js) | Every `docs/pages` page has tests and links their README |
+| BLD-12 | History words | [`docs.test.js`](../test/build/docs.test.js) | Spec docs and READMEs carry no history words |
+| BLD-13 | Test index | [`docs.test.js`](../test/build/docs.test.js) | `docs/tests.md` and `test/*/README.md` match each other and the test files |
 | EDT-1 | Color field | [`colorfield.test.js`](../test/edit/colorfield.test.js) | Compact color row does not overwrite the main `uiiCpPair` slot |
 | EDT-2 | Own rules | [`editdecl.test.js`](../test/edit/editdecl.test.js) | `uiiOwnRules` matches Tailwind escaped classes and rejects `:not()` false positives |
 | EDT-3 | Probe | [`probe.test.js`](../test/edit/probe.test.js) | Probes non-length properties (border-top-style, display) and restores styles in `finally` |
@@ -71,6 +79,10 @@ Two describe titles repeat across files (CSSOM traversal; parsing, colors, SVG).
 | INS-21 | Select no-write | [`selobs.test.js`](../test/inspect/selobs.test.js) | Never writes `CSSRule.style` when selecting a hovered button |
 | INS-22 | Select no-write | [`selobs.test.js`](../test/inspect/selobs.test.js) | Asks the UA background for a button with only a hover rule when no rule paints it |
 | INS-23 | Sources | [`sources.test.js`](../test/inspect/sources.test.js) | Same-origin script scanning by default; does not strip `renderer/` |
+| OVL-1 | Host | [`overlay.test.js`](../test/overlay/overlay.test.js) | Mounts one light-DOM `<div data-uii>` shadow host on enable and removes it on disable |
+| OVL-2 | Ignore | [`overlay.test.js`](../test/overlay/overlay.test.js) | Never selects the host and skips elements matching `ignore` selectors |
+| OVL-3 | Occlusion | [`overlay.test.js`](../test/overlay/overlay.test.js) | `isCovered` detects controls behind a fixed layer without flagging the layer itself |
+| OVL-4 | Top layer | [`overlay.test.js`](../test/overlay/overlay.test.js) | Moves the popover host into an open modal `<dialog>` and returns it on close |
 | PNL-1 | Tree | [`tree.test.js`](../test/panel/tree.test.js) | Reselect moves `.on` without rebuilding the rows |
 | SKN-1 | Contrast | [`skin.test.js`](../test/skin/skin.test.js) | Light mode tokens meet WCAG contrast |
 | SKN-2 | Contrast | [`skin.test.js`](../test/skin/skin.test.js) | Dark mode tokens meet WCAG contrast |

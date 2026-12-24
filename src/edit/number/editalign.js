@@ -1,4 +1,4 @@
-/* ================= editfields, continued: align field and cards ================= */
+/* ================= editfields, continued: align field ================= */
 
 // Three-line glyph for the align buttons, lines pushed to the given side.
 function uiiAlignIcon(a) {
@@ -24,41 +24,4 @@ function uiiAlignField(info) {
     seg.appendChild(b);
   }
   return uiiFld('Align', seg, 'text-align', uiiTargetEl(info, 'text-align')).f;
-}
-
-function uiiCard(title, ...rows) {
-  const c = uiiEl('div', 'card', undefined, 'card-' + uiiSlug(title));
-  c.appendChild(uiiEl('div', 'ct', title));
-  for (const r of rows) if (r) c.appendChild(r);
-  return c;
-}
-
-// One grid row of fields: two (g2) or four (g4) columns.
-function uiiPair(...fields) {
-  const g = uiiEl('div', 'g' + fields.length);
-  g.append(...fields);
-  return g;
-}
-
-function uiiRenderEditRows(body, info) {
-  uiiCloseVarList(); // its fields are about to be replaced
-  uiiCloseColorPicker();
-  const num = (label, props) => uiiNumSlot(info, label, props);
-  body.append(
-    uiiColorCard(info),
-    uiiBorderCard(info),
-    uiiCard('Size',
-      uiiPair(num('Width', 'width'), num('Height', 'height')),
-      uiiPair(num('Min width', 'min-width'), num('Min height', 'min-height'))),
-    uiiCard('Spacing',
-      uiiPair(num('Padding top ↑', 'padding-top'), num('Padding right →', 'padding-right'),
-        num('Padding bottom ↓', 'padding-bottom'), num('Padding left ←', 'padding-left')),
-      uiiPair(num('Margin top ↑', 'margin-top'), num('Margin right →', 'margin-right'),
-        num('Margin bottom ↓', 'margin-bottom'), num('Margin left ←', 'margin-left'))),
-    uiiCard('Typography',
-      uiiTextField(info, 'Font', 'font-family'),
-      uiiPair(num('Size', 'font-size'), num('Space', 'letter-spacing')),
-      uiiPair(num('Line height', 'line-height'), uiiWeightField(info)),
-      uiiAlignField(info)));
-  uiiPropsSection(body, info); // everything the cards above do not cover
 }

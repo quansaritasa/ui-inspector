@@ -5,14 +5,6 @@
    own value gets a compact ↳ row under it for the value on screen, as the
    Color card does. Editing either refreshes the other. */
 
-// Refresh callbacks of the fields that show one value from two angles.
-function uiiSyncReset() { if (uiiState.panel) uiiState.panel.synced = []; }
-function uiiSyncAdd(fn) { const P = uiiState.panel; if (P && P.synced) P.synced.push(fn); }
-function uiiSyncOthers(self) {
-  const P = uiiState.panel;
-  if (P && P.synced) for (const r of P.synced) if (r !== self) r();
-}
-
 // Called by uiiNumField for the pair's two halves.
 function uiiNumSync(c, val) {
   if (!c.opt.own && !c.opt.compact) return;

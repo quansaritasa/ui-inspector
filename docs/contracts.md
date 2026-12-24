@@ -18,16 +18,17 @@ Typed contract: [`src/ui-inspector.d.ts`](../src/ui-inspector.d.ts). Runtime obj
 | `isOn` | APP-2 |
 | `formatForAI` | APP-1 |
 | `formatDetails` | unguarded |
-| `isCovered` | unguarded |
-| `editCount` | unguarded |
+| `isCovered` | OVL-3 |
+| `editCount` | APP-5 |
 
 ## Host element
 
 | Promise | Guard |
 |---|---|
-| One light-DOM `<div data-uii>` hosts a shadow root with everything drawn | unguarded |
-| The host and everything inside it is never selectable or outlined, so the inspector does not inspect itself; page code can match `[data-uii]` to exclude it | unguarded |
-| `ignore` option selectors are skipped the same way | unguarded |
+| One light-DOM `<div data-uii>` hosts a shadow root with everything drawn | OVL-1 |
+| The host and everything inside it is never selectable or outlined, so the inspector does not inspect itself; page code can match `[data-uii]` to exclude it | OVL-2 |
+| `ignore` option selectors are skipped the same way | OVL-2 |
+| Popover host follows an open modal `<dialog>` into the top layer and returns on close | OVL-4 |
 
 ## Bounce (standalone)
 
@@ -41,8 +42,8 @@ Typed contract: [`src/ui-inspector.d.ts`](../src/ui-inspector.d.ts). Runtime obj
 
 | Promise | Guard |
 |---|---|
-| Every `src/**/*.js` is in `ORDER` and every `ORDER` entry has a file | unguarded (build exits 1) |
-| Duplicate top-level names fail the build | unguarded (build exits 1) |
+| Every `src/**/*.js` is in `ORDER` once and every `ORDER` entry has a file | BLD-2 (and build exits 1) |
+| Duplicate top-level names fail the build | build exits 1 |
 | `dist/ui-inspector.js`, `dist/ui-inspector.d.ts`, `extension/ui-inspector.js` and the manifest version stay in sync with `package.json` | BLD-1 |
 
 ## Environment assumptions the tests stub

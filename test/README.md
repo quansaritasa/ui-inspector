@@ -10,6 +10,7 @@ Tests mirror `src/`: `test/<feature>/<name>.test.js` covers `src/<feature>/`. `t
 | `build/` | BLD | [README](build/README.md) |
 | `edit/` | EDT | [README](edit/README.md) |
 | `inspect/` | INS | [README](inspect/README.md) |
+| `overlay/` | OVL | [README](overlay/README.md) |
 | `panel/` | PNL | [README](panel/README.md) |
 | `skin/` | SKN | [README](skin/README.md) |
 

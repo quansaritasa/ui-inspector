@@ -11,27 +11,6 @@ const UII_COLOR_SHORTHAND = { 'background-color': 'background', 'border-color': 
 // Which tab of the shared picker a color field's swatch opens on.
 const UII_PAIR_SLOT = { color: 'text', 'background-color': 'background' };
 
-// The side the border color field speaks for: the first one that draws a
-// line. A rule like `td { border-bottom: 1px solid var(--x) }` leaves the top
-// at currentColor, which is not the color anyone sees.
-function uiiBorderSides(el) {
-  const cs = getComputedStyle(el);
-  return ['top', 'right', 'bottom', 'left'].filter((s) =>
-    parseFloat(cs.getPropertyValue('border-' + s + '-width')) > 0 && cs.getPropertyValue('border-' + s + '-style') !== 'none');
-}
-// A transparent side (the grid's 18px panel gap on a sprint header cell) draws
-// nothing anyone sees, so a visible side comes first.
-function uiiBorderDrawnSide(el) {
-  const cs = getComputedStyle(el), sides = uiiBorderSides(el);
-  return sides.find((s) => !uiiIsTransparent(cs.getPropertyValue('border-' + s + '-color'))) || sides[0];
-}
-// The border as one copyable line, from the side the fields speak for.
-function uiiBorderText(el) {
-  const cs = getComputedStyle(el), s = 'border-' + uiiBorderSide(el);
-  return cs.getPropertyValue(s + '-width') + ' ' + cs.getPropertyValue(s + '-style') + ' ' + uiiToHex(cs.getPropertyValue(s + '-color'));
-}
-function uiiBorderSide(el) { return uiiBorderDrawnSide(el) || 'top'; }
-
 // Like uiiVarName, but only a var() that IS the color (or a token of a
 // shorthand): one inside color-mix(), rgb(from …) and the like only feeds a
 // derived color, and the field would show the variable's, not the result.

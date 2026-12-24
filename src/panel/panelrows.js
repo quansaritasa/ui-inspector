@@ -116,3 +116,44 @@ function uiiRenderPanel(info) {
   P.reset.disabled = !uiiEditsFor(info.el, false) && !uiiVarEdits.size;
   P.root.classList.add('on');
 }
+
+// What the Changes box's Copy button copies, for the A shortcut. The
+// textarea is the source when the panel has one: it is editable, and the
+// button copies what is in it, not what was last generated.
+function uiiCopyChanges() {
+  const P = uiiState.panel;
+  if (!uiiEditCount()) { uiiFlash('No changes yet'); return; }
+  uiiCopy(P && P.changes ? P.changes.value : uiiFormatChanges());
+}
+
+// The Changes box at the foot of the panel, in both of its modes. Rebuilt
+// with the rest of the body, so typing in it lasts until the next edit or
+// selection refills it.
+function uiiChangesBox(body) {
+  const head = uiiEl('div', 'sec', 'All changes ', 'section-changes');
+  const copy = uiiEl('button', 'mini', '📋 Copy for AI', 'copy-for-ai');
+  head.appendChild(copy);
+  const changes = uiiEl('textarea', 'chg', undefined, 'changes');
+  changes.spellcheck = false;
+  changes.rows = 7;
+  copy.addEventListener('click', () => uiiCopy(changes.value, copy));
+  body.append(head, changes);
+  uiiState.panel.changes = changes;
+  uiiRefreshChanges();
+}
+
+// btn: shows the "Copied" feedback; the M shortcut passes none.
+function uiiCopyMatch(btn) {
+  const S = uiiState;
+  if (S.picks.length < 2) { uiiFlash('Shift+click 2+ elements — the last one is the style'); return; }
+  Promise.all(S.picks.map((p) => p.ready)).then((infos) => uiiCopy(uiiMatchPrompt(infos), btn));
+}
+
+// Spread into the Identity header; nothing until two elements are picked.
+function uiiMatchBtn() {
+  if (uiiState.picks.length < 2) return [];
+  const b = uiiEl('button', 'mini', '🎯 Match last', 'match-last');
+  b.title = 'Prompt: make the earlier picks match the last pick\'s styling (props that differ)';
+  b.addEventListener('click', () => uiiCopyMatch(b));
+  return [b];
+}

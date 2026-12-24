@@ -16,7 +16,7 @@ What is drawn over the page: host, outlines, spacing, top layer, events. Part of
 
 ## May import
 
-The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: `app`, `edit`, `inspect`, `panel`, `skin`, `bounce`.
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-8: `app`, `edit`, `inspect`, `panel`, `skin`, `bounce`.
 
 Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../build.js)).
 
@@ -30,4 +30,4 @@ Top-level names other folders use:
 - `uiiBindEvents`
 - `uiiOcclusion`
 
-Tests: none own this folder yet; see [`test/README.md`](../../test/README.md).
+Tests: [`test/overlay/`](../../test/overlay/README.md)

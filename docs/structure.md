@@ -31,29 +31,29 @@ Map of the repo. Source folders each have a README with `Owns`, `May import` and
 
 ## Who references whom
 
-There are no imports: the build joins everything into one scope, so "references" means a folder uses a global defined in another. Pinned by BLD-4 in `test/build/layout.test.js`: a new edge fails the test.
+There are no imports: the build joins everything into one scope, so "references" means a folder uses a global defined in another. Pinned by BLD-6 to BLD-9 in `test/build/layout.test.js`: a new edge fails the test.
 
 | Folder | References |
 |---|---|
 | `app` | panel, edit, inspect, overlay |
 | `edit` | app, panel, overlay, inspect |
-| `inspect` | app, edit, overlay, panel |
+| `inspect` | app |
 | `overlay` | app, inspect, panel, edit, skin, `bounce` |
 | `panel` | app, edit, inspect, overlay, skin |
 | `skin` | none |
 | `bounce` | none |
 
-The graph is cyclic on purpose. Only load-time order is binding.
+`skin` and `bounce` are leaf layers, `inspect` is a read-only layer referencing only `app` state, and inside `src/edit/` neither `color/` nor `vars/` references `number/`. Remaining cycles between `app`, `edit`, `overlay`, and `panel` resolve at call time; only load-time order is binding.
 
 ## Build order
 
-`ORDER` in [`build.js`](../build.js) lists every file once. The build fails if a file is missing from it, if an entry has no file, or if two files declare the same top-level name.
+`ORDER` in [`build.js`](../build.js) lists every file once. The build fails if an entry is duplicated, if a file is missing from it, if an entry has no file, or if two files declare the same top-level name.
 
 Why order matters: a top-level `const` runs when the file loads, so a `const` that reads another at load needs its provider earlier in `ORDER` (skin first, `app/core` last). Function calls resolve when called, so cross-folder cycles between functions are fine.
 
 ## Rules
 
-- Code files stay at or under 200 lines. Split into a "continued" file (as `number/editnum.js` / `number/editstep.js`) and add it to `ORDER`.
+- Code files under `src/` and `test/` stay at or under 200 lines (BLD-5; `test/harness.js` is the one exempt DOM stub). Split into a "continued" file (as `number/editnum.js` / `number/editstep.js`) and add it to `ORDER`.
 - Edit `src/`, never `dist/` or `extension/ui-inspector.js`.
-- No folder under `src/` or `test/` holds more than 12 files (README.md not counted), and every `src/` folder has a `README.md` (BLD-3). `src/edit/` keeps its fields in the `number/`, `color/` and `vars/` subfolders.
+- No folder under `src/` or `test/` holds more than 12 files (README.md not counted) (BLD-3), and every `src/` and `test/` folder has a `README.md` (BLD-4). `src/edit/` keeps its field cards in `editcards.js` and its field groups in `number/`, `color/` and `vars/`.
 - Every `src/**/*.js` file appears once in `ORDER` (BLD-2).

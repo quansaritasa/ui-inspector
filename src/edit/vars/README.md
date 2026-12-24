@@ -15,7 +15,7 @@ Variables, declarations and states. Part of the [edit folder](../README.md).
 
 ## May import
 
-The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: the same folders as [`src/edit`](../README.md).
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-8 and BLD-9: the same folders as [`src/edit`](../README.md), and never `edit/number`.
 
 Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../../build.js)).
 

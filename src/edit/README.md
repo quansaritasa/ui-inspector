@@ -7,9 +7,10 @@ Live editing of styles, text, variables and states. Part of the [source map](../
 | File | What it holds |
 |---|---|
 | `content.js` | Live editing of the words on screen (the Text row). |
+| `editcards.js` | Shared field chrome, reset key, shorthand table, paired-field sync, and `uiiRenderEditRows`. |
 | `editcascade.js` | What the page draws: the winning rule vs losing rules for a property. |
 | `editprobe.js` | Rule lookups and probes: the matched rule that really sets a property. |
-| `editquery.js` | Read side of edits: edit text and lookups per element. |
+| `editquery.js` | Read side of edits: per-element lookups, edit counts, and change-list formatting. |
 | `editreset.js` | Batch resets of several props on one or more elements. |
 | `editrows.js` | Edit state: per-element original style, typed value and computed value before. |
 | `editrules.js` | "Apply to similar": rewrite the matching CSS rule in memory. |
@@ -21,7 +22,7 @@ Live editing of styles, text, variables and states. Part of the [source map](../
 
 ## May import
 
-The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: `app`, `inspect`, `overlay`, `panel`.
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-8: `app`, `inspect`, `overlay`, `panel`.
 
 Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../build.js)).
 
@@ -31,6 +32,8 @@ Top-level names other folders use:
 
 - `uiiRenderEditRows`
 - `uiiEditsFor`
+- `uiiEditCount`
+- `uiiFormatChanges`
 - `uiiResetEdits`
 - `uiiColorPickerOpen`
 - `uiiToggleVars`

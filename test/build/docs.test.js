@@ -1,4 +1,4 @@
-// BLD-5, BLD-6: every docs page has tests; spec docs carry no history words.
+// Docs guards: page test links, history-word ban, and test-index parity.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -10,7 +10,7 @@ const HISTORY = /\b(formerly|previously|used to|renamed|older|old|legacy|no long
 const mdIn = (dir, deep) => (deep ? walkDirs(dir) : [dir]).flatMap((d) => fs.readdirSync(d)
   .filter((f) => f.endsWith('.md') && (deep ? f === 'README.md' : true)).map((f) => path.join(d, f)));
 
-test('BLD-5 every docs/pages page has tests and links them', () => {
+test('every docs/pages page has tests and links them', () => {
   const pagesDir = path.join(ROOT, 'docs', 'pages');
   const bad = [];
   for (const f of fs.readdirSync(pagesDir).filter((x) => x.endsWith('.md'))) {
@@ -25,7 +25,7 @@ test('BLD-5 every docs/pages page has tests and links them', () => {
   assert.deepStrictEqual(bad, [], bad.join('\n'));
 });
 
-test('BLD-6 spec docs carry no history words', () => {
+test('spec docs carry no history words', () => {
   const files = [
     ...mdIn(path.join(ROOT, 'docs'), false), ...mdIn(path.join(ROOT, 'docs', 'pages'), false),
     ...mdIn(path.join(ROOT, 'src'), true), ...mdIn(path.join(ROOT, 'test'), true), path.join(ROOT, 'README.md'),
@@ -38,4 +38,36 @@ test('BLD-6 spec docs carry no history words', () => {
     });
   }
   assert.deepStrictEqual(hits, [], `history words:\n${hits.join('\n')}`);
+});
+
+test('docs/tests.md and test/*/README.md match each other and the test files', () => {
+  const docText = fs.readFileSync(path.join(ROOT, 'docs', 'tests.md'), 'utf8');
+  const docRows = [...docText.matchAll(/^\| ([A-Z]+-\d+) \| ([^|]+) \| \[`([^`]+)`\]\(([^)]+)\) \| ([^|]+) \|$/gm)]
+    .map((m) => ({ id: m[1], feat: m[2].trim(), file: m[3], href: m[4], desc: m[5].trim() }));
+  const testDirs = fs.readdirSync(path.join(ROOT, 'test'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  const diffs = [];
+  let matched = 0;
+  for (const dir of testDirs) {
+    const rmd = fs.readFileSync(path.join(ROOT, 'test', dir, 'README.md'), 'utf8');
+    const local = [...rmd.matchAll(/^\| ([A-Z]+-\d+) \| ([^|]+) \| `([^`]+)` \| ([^|]+) \|$/gm)]
+      .map((m) => ({ id: m[1], feat: m[2].trim(), file: m[3], desc: m[4].trim() }));
+    const inDoc = docRows.filter((r) => r.href.startsWith(`../test/${dir}/`));
+    matched += inDoc.length;
+    if (local.length !== inDoc.length) diffs.push(`test/${dir}: README has ${local.length} rows, docs/tests.md has ${inDoc.length}`);
+    for (let i = 0; i < Math.max(local.length, inDoc.length); i++) {
+      const a = local[i], b = inDoc[i];
+      if (!a || !b || a.id !== b.id || a.feat !== b.feat || a.file !== b.file || a.desc !== b.desc || b.href !== `../test/${dir}/${b.file}`) {
+        diffs.push(`test/${dir} row ${i + 1}: README=${a ? a.id : 'missing'} docs=${b ? `${b.id}(${b.href})` : 'missing'}`);
+      }
+    }
+    const files = fs.readdirSync(path.join(ROOT, 'test', dir)).filter((f) => f.endsWith('.test.js')).sort();
+    for (const f of files) if (!local.some((r) => r.file === f)) diffs.push(`test/${dir}/${f} missing from README.md`);
+    for (const r of local) if (!files.includes(r.file)) diffs.push(`test/${dir}/${r.file} listed in README.md does not exist`);
+  }
+  if (matched !== docRows.length) {
+    const valid = new Set(testDirs.map((d) => `../test/${d}/`));
+    const orphan = docRows.filter((r) => ![...valid].some((p) => r.href.startsWith(p))).map((r) => `${r.id}(${r.href})`);
+    diffs.push(`orphan rows in docs/tests.md: ${orphan.join(', ')}`);
+  }
+  assert.deepStrictEqual(diffs, [], diffs.join('\n'));
 });

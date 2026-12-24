@@ -10,7 +10,7 @@ The one surface the inspector draws. Pin an element and the panel shows its fact
 | Tree column | left | [`tree.js`](../../src/panel/tree.js) |
 | Details rows and copy buttons | right | [`panelrows.js`](../../src/panel/panelrows.js) |
 | Panel shell: built once per mount, re-rendered on each selection | whole | [`panel.js`](../../src/panel/panel.js) |
-| Edit cards: number, color, align, text, declared, states, variables | inside the rows | [`src/edit/`](../../src/edit/README.md), entry `uiiRenderEditRows` in [`editrows.js`](../../src/edit/editrows.js) |
+| Edit cards: number, color, align, text, declared, states, variables | inside the rows | [`src/edit/`](../../src/edit/README.md), entry `uiiRenderEditRows` in [`editcards.js`](../../src/edit/editcards.js) |
 
 ## Who owns what
 

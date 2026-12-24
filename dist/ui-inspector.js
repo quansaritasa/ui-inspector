@@ -3470,6 +3470,31 @@ function uiiFirstFont(v) {
   return parts.length > 1 ? parts[0] + ' (+' + (parts.length - 1) + ' fallbacks)' : parts[0];
 }
 
+// The side the border speaks for: the first one that draws a visible line.
+// A rule like `td { border-bottom: 1px solid var(--x) }` leaves top at
+// currentColor, which is not the color anyone sees.
+function uiiBorderSides(el) {
+  const cs = getComputedStyle(el);
+  return ['top', 'right', 'bottom', 'left'].filter((s) =>
+    parseFloat(cs.getPropertyValue('border-' + s + '-width')) > 0 && cs.getPropertyValue('border-' + s + '-style') !== 'none');
+}
+function uiiBorderDrawnSide(el) {
+  const cs = getComputedStyle(el), sides = uiiBorderSides(el);
+  return sides.find((s) => !uiiIsTransparent(cs.getPropertyValue('border-' + s + '-color'))) || sides[0];
+}
+function uiiBorderText(el) {
+  const cs = getComputedStyle(el), s = 'border-' + uiiBorderSide(el);
+  return cs.getPropertyValue(s + '-width') + ' ' + cs.getPropertyValue(s + '-style') + ' ' + uiiToHex(cs.getPropertyValue(s + '-color'));
+}
+function uiiBorderSide(el) { return uiiBorderDrawnSide(el) || 'top'; }
+
+// "font-size: 14px; color: #fff" or '' when the element is untouched.
+function uiiEditsText(el) {
+  const e = uiiState.edits && uiiState.edits.get(el);
+  if (!e) return '';
+  return Object.entries(e.props).map(([k, v]) => k + ': ' + v).join('; ');
+}
+
 // Collapse whitespace and cap length for names built from text content.
 function uiiShort(s, n) {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
@@ -3507,89 +3532,6 @@ function uiiFormatForAI(info) {
   const label = !named && words.length ? '("' + words.slice(0, 10).join(' ') + (words.length > 10 ? '…' : '') + '")' : '';
   return label + '[' + info.path + (loc.length ? ' (' + loc.join(' · ') + ')' : '') +
     (edits ? ' — apply: ' + edits : '') + ']';
-}
-
-/* ================= format, continued: change list formatting ================= */
-
-// Every edit made since the page loaded, on any element, as Map(head ->
-// [decl]) — the final value per rule, no history. A detached element counts
-// while its rule rewrite stands (Apply to similar): the re-rendered element
-// still shows it. Otherwise the edit left the screen with the element.
-function uiiChangeLines() {
-  const byRule = new Map();
-  // Two elements sharing one rule write the same property twice. A rule holds
-  // one value per property — the last one written, which is what the page
-  // shows — so the later edit replaces the earlier instead of adding a second,
-  // contradicting line ("font-size: 1.5em; font-size: 2.25em").
-  const put = (head, decl) => {
-    if (!byRule.has(head)) byRule.set(head, new Map());
-    byRule.get(head).set(decl.slice(0, decl.indexOf(':')), decl);
-  };
-  // Variable edits first: they move the whole page, not one element.
-  for (const [head, decl] of uiiVarLines()) put(head, decl);
-  const edits = uiiState.edits || new Map();
-  for (const [el, e] of edits) {
-    let lines = e.last;
-    if (el.isConnected) {
-      lines = e.last = uiiEditChanges(el).map((c) => uiiChangeDecl(el, c));
-    } else if (!uiiState.similar || !lines) {
-      edits.delete(el);
-      continue;
-    }
-    for (const { head, decl } of lines) put(head, decl);
-  }
-  return new Map([...byRule].map(([head, decls]) => [head, [...decls.values()]]));
-}
-
-// How many edits stand — zero means the Changes box has nothing to copy.
-// Counted without naming rules, so it works after inspect mode closed (no
-// pinned info to cache rule lookups on); two elements sharing a rule
-// therefore count twice where the box collapses them to one line.
-function uiiEditCount() {
-  let n = uiiVarEdits.size;
-  for (const [el, e] of uiiState.edits || []) {
-    n += el.isConnected ? uiiEditChanges(el).length : uiiState.similar && e.last ? e.last.length : 0;
-  }
-  return n;
-}
-
-// The Changes box, from uiiChangeLines.
-//   style.css .grid-task-title { font-size: calc(var(--g) * 1.1) /* 14.3px */; }
-//   #grid > … > td.grid-index (grid-helpers.js:132) /* no rule yet */ { background-color: #fe0; }
-function uiiFormatChanges() {
-  const L = ['Apply these CSS changes (final values) by editing each rule in place.'
-    + ' A declaration with no marker replaces the value already in the rule;'
-    + ' /* add */ = add the line; /* new rule */ = create the rule.'
-    + ' Keep var()/calc() as written.'];
-  for (const [head, decls] of uiiChangeLines()) L.push(head + ' { ' + decls.join('; ') + '; }');
-  if (L.length === 1) return '(no changes yet)';
-  if (!uiiState.similar) L.push('Only these elements: add a more specific selector, leave the shared rules.');
-  return L.join('\n');
-}
-
-// What the Changes box's Copy button copies, for the A shortcut. The
-// textarea is the source when the panel has one: it is editable, and the
-// button copies what is in it, not what was last generated.
-function uiiCopyChanges() {
-  const P = uiiState.panel;
-  if (!uiiEditCount()) { uiiFlash('No changes yet'); return; }
-  uiiCopy(P && P.changes ? P.changes.value : uiiFormatChanges());
-}
-
-// The Changes box at the foot of the panel, in both of its modes. Rebuilt
-// with the rest of the body, so typing in it lasts until the next edit or
-// selection refills it.
-function uiiChangesBox(body) {
-  const head = uiiEl('div', 'sec', 'All changes ', 'section-changes');
-  const copy = uiiEl('button', 'mini', '📋 Copy for AI', 'copy-for-ai');
-  head.appendChild(copy);
-  const changes = uiiEl('textarea', 'chg', undefined, 'changes');
-  changes.spellcheck = false;
-  changes.rows = 7;
-  copy.addEventListener('click', () => uiiCopy(changes.value, copy));
-  body.append(head, changes);
-  uiiState.panel.changes = changes;
-  uiiRefreshChanges();
 }
 
 // Multi-line block with the computed look, for when the AI must match or
@@ -3650,22 +3592,6 @@ function uiiMatchPrompt(infos) {
   const decls = used.map((p) => '  ' + p + ': ' + want[UII_MATCH_PROPS.indexOf(p)] + ';');
   const per = targets.map((t, i) => '  ' + (t.name || t.tag) + ' → ' + (diffs[i].join(', ') || 'already matches'));
   return head + '\nApply to each target:\n' + decls.join('\n') + '\nCurrently differs:\n' + per.join('\n');
-}
-
-// btn: shows the "Copied" feedback; the C-style key passes none.
-function uiiCopyMatch(btn) {
-  const S = uiiState;
-  if (S.picks.length < 2) { uiiFlash('Shift+click 2+ elements — the last one is the style'); return; }
-  Promise.all(S.picks.map((p) => p.ready)).then((infos) => uiiCopy(uiiMatchPrompt(infos), btn));
-}
-
-// Spread into the Identity header; nothing until two elements are picked.
-function uiiMatchBtn() {
-  if (uiiState.picks.length < 2) return [];
-  const b = uiiEl('button', 'mini', '🎯 Match last', 'match-last');
-  b.title = 'Prompt: make the earlier picks match the last pick\'s styling (props that differ)';
-  b.addEventListener('click', () => uiiCopyMatch(b));
-  return [b];
 }
 
 /* ================= stylesheet lookups =================
@@ -5326,13 +5252,6 @@ function uiiRefreshChanges() {
   uiiSyncResetKeys();
 }
 
-// "font-size: 14px; color: #fff" or '' when the element is untouched.
-function uiiEditsText(el) {
-  const e = uiiEditsFor(el, false);
-  if (!e) return '';
-  return Object.entries(e.props).map(([k, v]) => k + ': ' + v).join('; ');
-}
-
 // [{prop, from, to}] for every edited property whose computed value really
 // moved — typing a value back to where it started drops it from the log.
 function uiiEditChanges(el) {
@@ -5345,6 +5264,62 @@ function uiiEditChanges(el) {
     out.push({ prop, from: uiiToHex(e.from[prop]), to });
   }
   return out;
+}
+
+// Every edit made since the page loaded, on any element, as Map(head ->
+// [decl]) — the final value per rule, no history. A detached element counts
+// while its rule rewrite stands (Apply to similar): the re-rendered element
+// still shows it. Otherwise the edit left the screen with the element.
+function uiiChangeLines() {
+  const byRule = new Map();
+  // Two elements sharing one rule write the same property twice. A rule holds
+  // one value per property — the last one written, which is what the page
+  // shows — so the later edit replaces the earlier instead of adding a second,
+  // contradicting line ("font-size: 1.5em; font-size: 2.25em").
+  const put = (head, decl) => {
+    if (!byRule.has(head)) byRule.set(head, new Map());
+    byRule.get(head).set(decl.slice(0, decl.indexOf(':')), decl);
+  };
+  // Variable edits first: they move the whole page, not one element.
+  for (const [head, decl] of uiiVarLines()) put(head, decl);
+  const edits = uiiState.edits || new Map();
+  for (const [el, e] of edits) {
+    let lines = e.last;
+    if (el.isConnected) {
+      lines = e.last = uiiEditChanges(el).map((c) => uiiChangeDecl(el, c));
+    } else if (!uiiState.similar || !lines) {
+      edits.delete(el);
+      continue;
+    }
+    for (const { head, decl } of lines) put(head, decl);
+  }
+  return new Map([...byRule].map(([head, decls]) => [head, [...decls.values()]]));
+}
+
+// How many edits stand — zero means the Changes box has nothing to copy.
+// Counted without naming rules, so it works after inspect mode closed (no
+// pinned info to cache rule lookups on); two elements sharing a rule
+// therefore count twice where the box collapses them to one line.
+function uiiEditCount() {
+  let n = uiiVarEdits.size;
+  for (const [el, e] of uiiState.edits || []) {
+    n += el.isConnected ? uiiEditChanges(el).length : uiiState.similar && e.last ? e.last.length : 0;
+  }
+  return n;
+}
+
+// The Changes box, from uiiChangeLines.
+//   style.css .grid-task-title { font-size: calc(var(--g) * 1.1) /* 14.3px */; }
+//   #grid > … > td.grid-index (grid-helpers.js:132) /* no rule yet */ { background-color: #fe0; }
+function uiiFormatChanges() {
+  const L = ['Apply these CSS changes (final values) by editing each rule in place.'
+    + ' A declaration with no marker replaces the value already in the rule;'
+    + ' /* add */ = add the line; /* new rule */ = create the rule.'
+    + ' Keep var()/calc() as written.'];
+  for (const [head, decls] of uiiChangeLines()) L.push(head + ' { ' + decls.join('; ') + '; }');
+  if (L.length === 1) return '(no changes yet)';
+  if (!uiiState.similar) L.push('Only these elements: add a more specific selector, leave the shared rules.');
+  return L.join('\n');
 }
 
 // Current value shown in a field: the edit if there is one, else computed.
@@ -6170,14 +6145,6 @@ function uiiScrub(handle, read, apply) {
    own value gets a compact ↳ row under it for the value on screen, as the
    Color card does. Editing either refreshes the other. */
 
-// Refresh callbacks of the fields that show one value from two angles.
-function uiiSyncReset() { if (uiiState.panel) uiiState.panel.synced = []; }
-function uiiSyncAdd(fn) { const P = uiiState.panel; if (P && P.synced) P.synced.push(fn); }
-function uiiSyncOthers(self) {
-  const P = uiiState.panel;
-  if (P && P.synced) for (const r of P.synced) if (r !== self) r();
-}
-
 // Called by uiiNumField for the pair's two halves.
 function uiiNumSync(c, val) {
   if (!c.opt.own && !c.opt.compact) return;
@@ -6362,27 +6329,6 @@ const UII_COLOR_SHORTHAND = { 'background-color': 'background', 'border-color': 
 
 // Which tab of the shared picker a color field's swatch opens on.
 const UII_PAIR_SLOT = { color: 'text', 'background-color': 'background' };
-
-// The side the border color field speaks for: the first one that draws a
-// line. A rule like `td { border-bottom: 1px solid var(--x) }` leaves the top
-// at currentColor, which is not the color anyone sees.
-function uiiBorderSides(el) {
-  const cs = getComputedStyle(el);
-  return ['top', 'right', 'bottom', 'left'].filter((s) =>
-    parseFloat(cs.getPropertyValue('border-' + s + '-width')) > 0 && cs.getPropertyValue('border-' + s + '-style') !== 'none');
-}
-// A transparent side (the grid's 18px panel gap on a sprint header cell) draws
-// nothing anyone sees, so a visible side comes first.
-function uiiBorderDrawnSide(el) {
-  const cs = getComputedStyle(el), sides = uiiBorderSides(el);
-  return sides.find((s) => !uiiIsTransparent(cs.getPropertyValue('border-' + s + '-color'))) || sides[0];
-}
-// The border as one copyable line, from the side the fields speak for.
-function uiiBorderText(el) {
-  const cs = getComputedStyle(el), s = 'border-' + uiiBorderSide(el);
-  return cs.getPropertyValue(s + '-width') + ' ' + cs.getPropertyValue(s + '-style') + ' ' + uiiToHex(cs.getPropertyValue(s + '-color'));
-}
-function uiiBorderSide(el) { return uiiBorderDrawnSide(el) || 'top'; }
 
 // Like uiiVarName, but only a var() that IS the color (or a token of a
 // shorthand): one inside color-mix(), rgb(from …) and the like only feeds a
@@ -7060,17 +7006,10 @@ function uiiDeclared(el, prop) {
   return shown && Object.assign({}, shown, { lost: all.filter((d) => d !== shown) });
 }
 
-/* ================= live editing: fields =================
-   Design-tool style controls grouped in cards: number boxes (editnum.js), a
-   weight dropdown, a text-align toggle, color pickers (editcolor.js). All of
-   them go through uiiSet. */
+/* ================= live editing: cards and shared field chrome =================
+   Shared field wrapper, reset key, shorthand table, paired-field sync, and the
+   top-level card layout entry point (uiiRenderEditRows) used by the panel. */
 
-const UII_WEIGHTS = [[100, 'Thin'], [200, 'Extra Light'], [300, 'Light'], [400, 'Regular'],
-  [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [800, 'Extra Bold'], [900, 'Black']];
-
-// Labelled field: <div.fld><span.lab>Size</span>{control}</div>. The label
-// also names the pair for scripts: the field is "field-size", the control
-// inside it "size" (see uiiEl — each name is written as id and data-ui).
 // Shorthands a longhand can hide in, so "padding-top" finds `padding: 1px 8px`.
 const UII_SHORTHAND = { 'background-color': ['background'], 'font-size': ['font'], 'line-height': ['font'],
   'font-weight': ['font'], 'font-family': ['font'] };
@@ -7080,6 +7019,17 @@ for (const side of ['top', 'right', 'bottom', 'left']) {
   for (const k of ['width', 'style']) UII_SHORTHAND['border-' + side + '-' + k] = ['border-' + side, 'border', 'border-' + k];
 }
 
+// Refresh callbacks of the fields that show one value from two angles.
+function uiiSyncReset() { if (uiiState.panel) uiiState.panel.synced = []; }
+function uiiSyncAdd(fn) { const P = uiiState.panel; if (P && P.synced) P.synced.push(fn); }
+function uiiSyncOthers(self) {
+  const P = uiiState.panel;
+  if (P && P.synced) for (const r of P.synced) if (r !== self) r();
+}
+
+// Labelled field: <div.fld><span.lab>Size</span>{control}</div>. The label
+// also names the pair for scripts: the field is "field-size", the control
+// inside it "size" (see uiiEl — each name is written as id and data-ui).
 // `el` (optional) is the element the field speaks for: its source line goes
 // under the control.
 function uiiFld(label, control, props, el) {
@@ -7131,6 +7081,51 @@ function uiiResetKey(name, targetEl) {
 function uiiEnterKeeps(box) {
   box.addEventListener('keyup', (e) => { if (e.key === 'Enter') box.select(); });
 }
+
+function uiiCard(title, ...rows) {
+  const c = uiiEl('div', 'card', undefined, 'card-' + uiiSlug(title));
+  c.appendChild(uiiEl('div', 'ct', title));
+  for (const r of rows) if (r) c.appendChild(r);
+  return c;
+}
+
+// One grid row of fields: two (g2) or four (g4) columns.
+function uiiPair(...fields) {
+  const g = uiiEl('div', 'g' + fields.length);
+  g.append(...fields);
+  return g;
+}
+
+function uiiRenderEditRows(body, info) {
+  uiiCloseVarList(); // its fields are about to be replaced
+  uiiCloseColorPicker();
+  const num = (label, props) => uiiNumSlot(info, label, props);
+  body.append(
+    uiiColorCard(info),
+    uiiBorderCard(info),
+    uiiCard('Size',
+      uiiPair(num('Width', 'width'), num('Height', 'height')),
+      uiiPair(num('Min width', 'min-width'), num('Min height', 'min-height'))),
+    uiiCard('Spacing',
+      uiiPair(num('Padding top ↑', 'padding-top'), num('Padding right →', 'padding-right'),
+        num('Padding bottom ↓', 'padding-bottom'), num('Padding left ←', 'padding-left')),
+      uiiPair(num('Margin top ↑', 'margin-top'), num('Margin right →', 'margin-right'),
+        num('Margin bottom ↓', 'margin-bottom'), num('Margin left ←', 'margin-left'))),
+    uiiCard('Typography',
+      uiiTextField(info, 'Font', 'font-family'),
+      uiiPair(num('Size', 'font-size'), num('Space', 'letter-spacing')),
+      uiiPair(num('Line height', 'line-height'), uiiWeightField(info)),
+      uiiAlignField(info)));
+  uiiPropsSection(body, info); // everything the cards above do not cover
+}
+
+/* ================= live editing: fields =================
+   Design-tool style controls grouped in cards: number boxes (editnum.js), a
+   weight dropdown, a text-align toggle, color pickers (editcolor.js). All of
+   them go through uiiSet. */
+
+const UII_WEIGHTS = [[100, 'Thin'], [200, 'Extra Light'], [300, 'Light'], [400, 'Regular'],
+  [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [800, 'Extra Bold'], [900, 'Black']];
 
 function uiiTextField(info, label, prop) {
   const box = uiiEl('input', 'tf');
@@ -7199,7 +7194,7 @@ function uiiWeightField(info) {
   return fld.f;
 }
 
-/* ================= editfields, continued: align field and cards ================= */
+/* ================= editfields, continued: align field ================= */
 
 // Three-line glyph for the align buttons, lines pushed to the given side.
 function uiiAlignIcon(a) {
@@ -7225,43 +7220,6 @@ function uiiAlignField(info) {
     seg.appendChild(b);
   }
   return uiiFld('Align', seg, 'text-align', uiiTargetEl(info, 'text-align')).f;
-}
-
-function uiiCard(title, ...rows) {
-  const c = uiiEl('div', 'card', undefined, 'card-' + uiiSlug(title));
-  c.appendChild(uiiEl('div', 'ct', title));
-  for (const r of rows) if (r) c.appendChild(r);
-  return c;
-}
-
-// One grid row of fields: two (g2) or four (g4) columns.
-function uiiPair(...fields) {
-  const g = uiiEl('div', 'g' + fields.length);
-  g.append(...fields);
-  return g;
-}
-
-function uiiRenderEditRows(body, info) {
-  uiiCloseVarList(); // its fields are about to be replaced
-  uiiCloseColorPicker();
-  const num = (label, props) => uiiNumSlot(info, label, props);
-  body.append(
-    uiiColorCard(info),
-    uiiBorderCard(info),
-    uiiCard('Size',
-      uiiPair(num('Width', 'width'), num('Height', 'height')),
-      uiiPair(num('Min width', 'min-width'), num('Min height', 'min-height'))),
-    uiiCard('Spacing',
-      uiiPair(num('Padding top ↑', 'padding-top'), num('Padding right →', 'padding-right'),
-        num('Padding bottom ↓', 'padding-bottom'), num('Padding left ←', 'padding-left')),
-      uiiPair(num('Margin top ↑', 'margin-top'), num('Margin right →', 'margin-right'),
-        num('Margin bottom ↓', 'margin-bottom'), num('Margin left ←', 'margin-left'))),
-    uiiCard('Typography',
-      uiiTextField(info, 'Font', 'font-family'),
-      uiiPair(num('Size', 'font-size'), num('Space', 'letter-spacing')),
-      uiiPair(num('Line height', 'line-height'), uiiWeightField(info)),
-      uiiAlignField(info)));
-  uiiPropsSection(body, info); // everything the cards above do not cover
 }
 
 /* ================= live editing: the words on screen =================
@@ -8024,6 +7982,47 @@ function uiiRenderPanel(info) {
   uiiTreeReveal(info.el); // however the element was picked, the tree follows
   P.reset.disabled = !uiiEditsFor(info.el, false) && !uiiVarEdits.size;
   P.root.classList.add('on');
+}
+
+// What the Changes box's Copy button copies, for the A shortcut. The
+// textarea is the source when the panel has one: it is editable, and the
+// button copies what is in it, not what was last generated.
+function uiiCopyChanges() {
+  const P = uiiState.panel;
+  if (!uiiEditCount()) { uiiFlash('No changes yet'); return; }
+  uiiCopy(P && P.changes ? P.changes.value : uiiFormatChanges());
+}
+
+// The Changes box at the foot of the panel, in both of its modes. Rebuilt
+// with the rest of the body, so typing in it lasts until the next edit or
+// selection refills it.
+function uiiChangesBox(body) {
+  const head = uiiEl('div', 'sec', 'All changes ', 'section-changes');
+  const copy = uiiEl('button', 'mini', '📋 Copy for AI', 'copy-for-ai');
+  head.appendChild(copy);
+  const changes = uiiEl('textarea', 'chg', undefined, 'changes');
+  changes.spellcheck = false;
+  changes.rows = 7;
+  copy.addEventListener('click', () => uiiCopy(changes.value, copy));
+  body.append(head, changes);
+  uiiState.panel.changes = changes;
+  uiiRefreshChanges();
+}
+
+// btn: shows the "Copied" feedback; the M shortcut passes none.
+function uiiCopyMatch(btn) {
+  const S = uiiState;
+  if (S.picks.length < 2) { uiiFlash('Shift+click 2+ elements — the last one is the style'); return; }
+  Promise.all(S.picks.map((p) => p.ready)).then((infos) => uiiCopy(uiiMatchPrompt(infos), btn));
+}
+
+// Spread into the Identity header; nothing until two elements are picked.
+function uiiMatchBtn() {
+  if (uiiState.picks.length < 2) return [];
+  const b = uiiEl('button', 'mini', '🎯 Match last', 'match-last');
+  b.title = 'Prompt: make the earlier picks match the last pick\'s styling (props that differ)';
+  b.addEventListener('click', () => uiiCopyMatch(b));
+  return [b];
 }
 
 /* ================= ids for every panel element =================

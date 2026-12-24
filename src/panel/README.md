@@ -8,12 +8,12 @@ The details panel: header, tree, rows. Part of the [source map](../README.md).
 |---|---|
 | `panel.js` | The details panel: built once per mount, re-rendered on every selection. |
 | `panelhead.js` | The header: title line and the grouped row of keys. |
-| `panelrows.js` | Copy buttons and rows, continuing `panel.js`. |
+| `panelrows.js` | Copy buttons, Changes box, Match-last control, and body rows, continuing `panel.js`. |
 | `tree.js` | The DOM tree column left of the panel. |
 
 ## May import
 
-The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: `app`, `edit`, `inspect`, `overlay`, `skin`.
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-8: `app`, `edit`, `inspect`, `overlay`, `skin`.
 
 Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../build.js)).
 
@@ -26,5 +26,8 @@ Top-level names other folders use:
 - `uiiRenderPanel`
 - `uiiRenderTree`
 - `uiiCopy`
+- `uiiChangesBox`
+- `uiiCopyChanges`
+- `uiiCopyMatch`
 
 Tests: [`test/panel/`](../../test/panel/README.md)

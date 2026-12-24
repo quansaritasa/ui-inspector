@@ -57,6 +57,31 @@ function uiiFirstFont(v) {
   return parts.length > 1 ? parts[0] + ' (+' + (parts.length - 1) + ' fallbacks)' : parts[0];
 }
 
+// The side the border speaks for: the first one that draws a visible line.
+// A rule like `td { border-bottom: 1px solid var(--x) }` leaves top at
+// currentColor, which is not the color anyone sees.
+function uiiBorderSides(el) {
+  const cs = getComputedStyle(el);
+  return ['top', 'right', 'bottom', 'left'].filter((s) =>
+    parseFloat(cs.getPropertyValue('border-' + s + '-width')) > 0 && cs.getPropertyValue('border-' + s + '-style') !== 'none');
+}
+function uiiBorderDrawnSide(el) {
+  const cs = getComputedStyle(el), sides = uiiBorderSides(el);
+  return sides.find((s) => !uiiIsTransparent(cs.getPropertyValue('border-' + s + '-color'))) || sides[0];
+}
+function uiiBorderText(el) {
+  const cs = getComputedStyle(el), s = 'border-' + uiiBorderSide(el);
+  return cs.getPropertyValue(s + '-width') + ' ' + cs.getPropertyValue(s + '-style') + ' ' + uiiToHex(cs.getPropertyValue(s + '-color'));
+}
+function uiiBorderSide(el) { return uiiBorderDrawnSide(el) || 'top'; }
+
+// "font-size: 14px; color: #fff" or '' when the element is untouched.
+function uiiEditsText(el) {
+  const e = uiiState.edits && uiiState.edits.get(el);
+  if (!e) return '';
+  return Object.entries(e.props).map(([k, v]) => k + ': ' + v).join('; ');
+}
+
 // Collapse whitespace and cap length for names built from text content.
 function uiiShort(s, n) {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
@@ -94,4 +119,30 @@ function uiiFormatForAI(info) {
   const label = !named && words.length ? '("' + words.slice(0, 10).join(' ') + (words.length > 10 ? '…' : '') + '")' : '';
   return label + '[' + info.path + (loc.length ? ' (' + loc.join(' · ') + ')' : '') +
     (edits ? ' — apply: ' + edits : '') + ']';
+}
+
+// Multi-line block with the computed look, for when the AI must match or
+// change colors and type rather than just locate the element.
+function uiiFormatDetails(info) {
+  const L = [];
+  L.push('UI component: ' + info.name);
+  L.push('Selector: ' + info.path);
+  if (info.src) L.push('Source: ' + info.src);
+  L.push('Element: <' + info.tag + (info.id ? ' id="' + info.id + '"' : '')
+    + (info.classes.length ? ' class="' + info.classes.join(' ') + '"' : '') + '>');
+  if (info.text) L.push('Text: "' + info.text + '"');
+  L.push('Size: ' + info.width + '×' + info.height + 'px');
+  L.push('Background: ' + uiiColorLine(info.bg));
+  for (const state of ['hover', 'active']) if (info.bgStates[state]) L.push('Background (' + state + '): ' + uiiColorLine(info.bgStates[state]));
+  L.push('Text color: ' + uiiColorLine(info.color));
+  L.push('Font: ' + info.fontFamily + ' ' + info.fontSize + ' / ' + info.lineHeight + ' weight ' + info.fontWeight);
+  L.push('Padding: ' + info.padding + ' | Margin: ' + info.margin);
+  L.push('Border: ' + info.border + ' | Radius: ' + info.borderRadius);
+  const edits = uiiEditsText(info.el);
+  if (edits) L.push('Live edits to apply: ' + edits);
+  if (info.rules.length) {
+    L.push('Matched CSS rules:');
+    for (const r of info.rules.slice(-30)) L.push('  ' + r.file + ' → ' + r.selector);
+  }
+  return L.join('\n');
 }

@@ -31,19 +31,3 @@ function uiiMatchPrompt(infos) {
   const per = targets.map((t, i) => '  ' + (t.name || t.tag) + ' → ' + (diffs[i].join(', ') || 'already matches'));
   return head + '\nApply to each target:\n' + decls.join('\n') + '\nCurrently differs:\n' + per.join('\n');
 }
-
-// btn: shows the "Copied" feedback; the C-style key passes none.
-function uiiCopyMatch(btn) {
-  const S = uiiState;
-  if (S.picks.length < 2) { uiiFlash('Shift+click 2+ elements — the last one is the style'); return; }
-  Promise.all(S.picks.map((p) => p.ready)).then((infos) => uiiCopy(uiiMatchPrompt(infos), btn));
-}
-
-// Spread into the Identity header; nothing until two elements are picked.
-function uiiMatchBtn() {
-  if (uiiState.picks.length < 2) return [];
-  const b = uiiEl('button', 'mini', '🎯 Match last', 'match-last');
-  b.title = 'Prompt: make the earlier picks match the last pick\'s styling (props that differ)';
-  b.addEventListener('click', () => uiiCopyMatch(b));
-  return [b];
-}
