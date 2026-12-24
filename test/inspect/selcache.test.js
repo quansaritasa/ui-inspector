@@ -1,6 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { createEnv, makeStyle } = require('./harness');
+const { createEnv, makeStyle } = require('../harness');
 
 const sheet = (n, vars) => ({
   href: 'https://app.example.com/app.css',
@@ -40,7 +40,7 @@ describe('select stylesheet cache', () => {
     assert.equal(next.length, first.length + 1);
   });
 
-  it('bench: cached select on 3k rules / 300 vars is faster than a cold one', () => {
+  it('selects faster when cached than cold on 3k rules and 300 vars', () => {
     const env = createEnv({ styleSheets: [sheet(3000, 300)] });
     const btn = page(env);
     const t0 = process.hrtime.bigint();
@@ -95,13 +95,13 @@ describe('at rest cascade', () => {
     env.UIInspector.init();
     return env.uii.uiiToHex(env.uii.uiiRestOf(btn));
   };
-  it('higher specificity beats later lower one', () => {
+  it('prefers higher specificity over a later lower one', () => {
     assert.equal(rest([['button.btn', 'background-color: #111111;'], ['.btn', 'background-color: #222222;']]), '#111111');
   });
-  it('later rule wins at equal specificity', () => {
+  it('picks the later rule at equal specificity', () => {
     assert.equal(rest([['.btn', 'background-color: #111111;'], ['.btn', 'background-color: #222222;']]), '#222222');
   });
-  it('!important wins over specificity', () => {
+  it('lets !important win over specificity', () => {
     assert.equal(rest([['button.btn', 'background-color: #111111;'], ['.btn', 'background-color: #222222 !important;']]), '#222222');
   });
   it('reads the color out of a background shorthand', () => {
@@ -131,7 +131,7 @@ describe('select cache invalidation', () => {
     assert.equal(next.length, first.length - 1);
   });
 
-  it('a rule edit drops the cached hover decls', () => {
+  it('drops the cached hover decls on a rule edit', () => {
     const rules = [{ selectorText: '.btn:hover', style: makeStyle('background-color: #445566;') }];
     const env = createEnv({ styleSheets: [{ href: 'https://app.example.com/a.css', cssRules: rules }] });
     env.UIInspector.init();

@@ -1,19 +1,22 @@
 #!/usr/bin/env node
-// Concatenate src/*.js (fixed order) into dist/ui-inspector.js — one file an
+// Concatenate src/**/*.js (fixed order) into dist/ui-inspector.js — one file an
 // app can drop in with a single <script> tag. No transpiling, no minifying.
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const ORDER = ['styles', 'styles2', 'skin', 'bounce', 'format', 'formatchanges', 'matchstyle', 'cssvars', 'ruleindex', 'selcache', 'sources', 'inspect', 'atrest', 'occlusion', 'overlay', 'overlaydraw', 'toplayer', 'toast', 'spacing', 'events', 'editrows', 'editreset', 'editquery', 'editrules', 'edittext', 'editvar', 'editvar2', 'editvar3', 'editnum', 'editstep', 'editnumslot', 'colorpick', 'editcolor', 'editcolorfield', 'editvars', 'editstates', 'editinherit', 'editprops', 'editcascade', 'editfields', 'editalign', 'content', 'undo', 'tree', 'panelhead', 'panel', 'panelrows', 'autoid', 'keys', 'core'];
+const ORDER = ['skin/styles', 'skin/stylesedit', 'skin/skin', 'bounce', 'inspect/format', 'inspect/formatchanges', 'inspect/matchstyle', 'inspect/cssvars', 'inspect/ruleindex', 'inspect/selcache', 'inspect/sources', 'inspect/inspect', 'inspect/atrest', 'overlay/occlusion', 'overlay/overlay', 'overlay/overlaydraw', 'overlay/toplayer', 'overlay/toast', 'overlay/spacing', 'overlay/events', 'edit/editrows', 'edit/editreset', 'edit/editquery', 'edit/editrules', 'edit/edittext', 'edit/vars/editvar', 'edit/editprobe', 'edit/vars/editdecl', 'edit/number/editnum', 'edit/number/editstep', 'edit/number/editnumslot', 'edit/color/colorpick', 'edit/color/editcolor', 'edit/color/editcolorfield', 'edit/vars/editvars', 'edit/vars/editstates', 'edit/vars/editinherit', 'edit/vars/editprops', 'edit/editcascade', 'edit/number/editfields', 'edit/number/editalign', 'edit/content', 'edit/undo', 'panel/tree', 'panel/panelhead', 'panel/panel', 'panel/panelrows', 'app/autoid', 'app/keys', 'app/core'];
 const SRC = path.join(__dirname, 'src');
 const OUT = path.join(__dirname, 'dist', 'ui-inspector.js');
 const pkg = require('./package.json');
 
-// Verify no src/*.js file was accidentally left out of ORDER.
-const orphan = fs.readdirSync(SRC).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).filter((n) => !ORDER.includes(n));
-if (orphan.length) {
-  console.error(`[ui-inspector] error: src files missing from ORDER: ${orphan.join(', ')}`);
+// Verify every src/**/*.js file is in ORDER and every ORDER entry has a file.
+const walk = (dir, rel = '') => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name), `${rel}${e.name}/`) : e.name.endsWith('.js') ? [rel + e.name.slice(0, -3)] : []));
+const orphan = walk(SRC).filter((n) => !ORDER.includes(n));
+const missing = ORDER.filter((n) => !fs.existsSync(path.join(SRC, n + '.js')));
+if (orphan.length || missing.length) {
+  if (orphan.length) console.error(`[ui-inspector] error: src files missing from ORDER: ${orphan.join(', ')}`);
+  if (missing.length) console.error(`[ui-inspector] error: ORDER entries without a file: ${missing.join(', ')}`);
   process.exit(1);
 }
 

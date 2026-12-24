@@ -193,7 +193,7 @@ div.jira-comment.jira-comment-reply > div.jira-comment-body
 #grid
 ```
 
-The chain from `<body>` used to be spelled out, six wrappers deep:
+The chain from `<body>` was spelled out, six wrappers deep:
 
 ```
 div.jira-panel-body > div.jira-comments > div.jira-comments-list >
@@ -384,18 +384,22 @@ The panel's **Where to edit** rows name the files to open:
 
 ## Development
 
-Sources live in `src/` in the fixed order `build.js` lists (`styles`,
-`styles2`, `bounce`, `format`, `matchstyle`, `cssvars`, `sources`, `inspect`,
-`occlusion`, `overlay`, `toast`, `spacing`, `events`, `editrows`, `editquery`,
-`editrules`, `edittext`, `editvar`, `editnum`, `editnumslot`, `colorpick`,
-`editcolor`, `editcolorfield`, `editvars`, `editinherit`, `editprops`,
-`editcascade`, `editfields`, `content`, `undo`, `tree`, `panelhead`, `panel`,
-`autoid`, `keys`, `core`). Run `node build.js` to regenerate
+Sources live in `src/<feature>/` folders (`app`, `edit`, `inspect`, `overlay`,
+`panel`, `skin`), concatenated in the fixed order `build.js` lists; `bounce.js`
+stays standalone at `src/`. Run `node build.js` to regenerate
 `dist/ui-inspector.js` (and validate syntax and top-level symbol uniqueness). Do
 not edit the `dist` file by hand. The same run copies the build into `extension/`
 and writes `package.json`'s version into `extension/manifest.json`, so neither
 the injected copy nor the number Chrome shows is a second place to bump. Run
-`npm test` to execute the test suite.
+`npm test` to execute the test suite: tests live in `test/<feature>/` mirroring `src/`, and `npm test` walks them recursively.
+
+Docs:
+
+- [`docs/structure.md`](docs/structure.md) — repo map, build order
+- [`docs/tests.md`](docs/tests.md) — run tests, Ids, add a test
+- [`docs/pages/panel.md`](docs/pages/panel.md) — the details panel
+- [`docs/contracts.md`](docs/contracts.md) — promises that must not break
+- [`docs/porting.md`](docs/porting.md) — carry it elsewhere, move code
 
 ## License
 

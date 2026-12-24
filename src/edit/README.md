@@ -1,0 +1,38 @@
+# src/edit
+
+Live editing of styles, text, variables and states. Part of the [source map](../README.md).
+
+## Owns
+
+| File | What it holds |
+|---|---|
+| `content.js` | Live editing of the words on screen (the Text row). |
+| `editcascade.js` | What the page draws: the winning rule vs losing rules for a property. |
+| `editprobe.js` | Rule lookups and probes: the matched rule that really sets a property. |
+| `editquery.js` | Read side of edits: edit text and lookups per element. |
+| `editreset.js` | Batch resets of several props on one or more elements. |
+| `editrows.js` | Edit state: per-element original style, typed value and computed value before. |
+| `editrules.js` | "Apply to similar": rewrite the matching CSS rule in memory. |
+| `edittext.js` | Text edits follow to every element that draws the text. |
+| `number/` | Number fields and design-tool field cards: [README](number/README.md). |
+| `color/` | Color picker and color fields: [README](color/README.md). |
+| `vars/` | Variables, declarations, states, own and inherited props: [README](vars/README.md). |
+| `undo.js` | Take back the last edit and leave the rest standing. |
+
+## May import
+
+The code is one IIFE, so "import" means "references globals defined in". Pinned by BLD-4: `app`, `inspect`, `overlay`, `panel`.
+
+Only top-level `const` initialisation order is binding (see `ORDER` in [`build.js`](../../build.js)).
+
+## Entry points
+
+Top-level names other folders use:
+
+- `uiiRenderEditRows`
+- `uiiEditsFor`
+- `uiiResetEdits`
+- `uiiColorPickerOpen`
+- `uiiToggleVars`
+
+Tests: [`test/edit/`](../../test/edit/README.md)
