@@ -8172,10 +8172,9 @@ function uiiOnKey(e) {
     uiiKeyAction(e, uiiCopyHoverColor);
     return;
   }
-  // Cmd/Ctrl+C is the same as C, unless text is selected: then it stays the
-  // browser's own copy of that text.
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c'
-    && S.info && !String(window.getSelection() || '')) {
+  // Cmd/Ctrl+Shift+C is the same as C. Plain Cmd/Ctrl+C stays the browser's
+  // own copy of the selected text.
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.shiftKey && e.key.toLowerCase() === 'c' && S.info) {
     uiiKeyAction(e, uiiCopyId);
     return;
   }
@@ -8211,7 +8210,7 @@ const UII_HINTS = [
   ['vars-mode', 'P', 'page variables'],
   ['normal-view', 'V', 'normal view'],
   ['color-picker', 'I', 'color picker'],
-  ['copy-id', 'C / Ctrl/Cmd+C', 'copy ID'],
+  ['copy-id', 'C / Ctrl/Cmd+Shift+C', 'copy ID'],
   ['copy-for-ai', 'A', 'copy all changes'],
   ['match-last', 'M', 'match last pick'],
 ];

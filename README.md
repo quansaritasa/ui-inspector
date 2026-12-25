@@ -137,7 +137,7 @@ which writes the four PNG sizes Chrome asks for and needs nothing installed.
 | Drag any panel edge or corner | Resize it, like a desktop window |
 | **—** / **▢** in the panel header | Minimize the panel to its header / restore it |
 | `M` or **🎯 Match last** (2+ picks) | Copy a prompt: make the earlier `Shift+click` picks match the **last** pick's styling — lists the source values and, per target, only the props that differ |
-| `C` or `Mod+C` with an element pinned | Copy that same one line without reaching for the panel — the badge says `✅ copied`. `Mod+C` leaves a text selection alone: with text selected it is the browser's own copy |
+| `C` or `Mod+Shift+C` with an element pinned | Copy that same one line without reaching for the panel — the badge says `✅ copied`. plain `Mod+C` is left to the browser, so it still copies selected text |
 | **📋 Copy ID** on **Identity** | Copy one bracketed line: `[selector (source · script files · stylesheet files)]`, e.g. `[#edit-btn.btn (edit.js:12 · style.css)]` — an element with an id also carries its classes, the part that greps in the source; one with no id, `data-ui` name or `aria-label` gets its visible text (first 10 words) in front, `("Test icon")[…]`, to tell it from its look-alikes |
 | Edit a value in the **Style** section | Apply it to the element at once (inline style) — try a color, font size or padding without touching the code |
 | **↺** in front of a field, or of a **Declared** row | Put back that one value: the inline edit and the rule the same change rewrote, and nothing else on the element. Dim until the value is actually changed |
