@@ -1,0 +1,13 @@
+{
+  "rules": [
+    {"match": "src/.*\\.(js|d\\.ts)$|build\\.js", "run": "node build.js"},
+    {"match": "src/(app|edit|inspect|overlay|panel|skin)/.*\\.js$", "tests": ["test/$1/*.test.js"]},
+    {"match": "src/bounce\\.js", "tests": ["test/overlay/*.test.js"]},
+    {"match": "src/.*\\.js$", "tests": ["test/build/layout.test.js"]},
+    {"match": "src/ui-inspector\\.d\\.ts", "tests": ["test/build/packaging.test.js"]},
+    {"match": "build\\.js", "tests": ["test/*/*.test.js"], "direct": true},
+    {"match": "package\\.json|extension/manifest\\.json", "tests": ["test/build/packaging.test.js"]},
+    {"match": "README\\.md|docs/|(src|test)/.*README\\.md", "tests": ["test/build/docs.test.js"]}
+  ],
+  "ignore": ["dist/", "vendor/", "demo/", "extension/background\\.js", "extension/icons/", "test/run\\.js"]
+}
