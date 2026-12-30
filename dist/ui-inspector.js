@@ -2908,7 +2908,7 @@ const UII_CP_CSS = "\n.cp-root{--cp-accent: #2563eb;--cp-accent-strong: #2563eb;
    Everything the inspector draws lives inside one shadow root, so host CSS
    cannot restyle the panel and this sheet cannot leak into the host. */
 
-const UII_PANEL_W = 500; // the .panel width; tree.js widens the panel from it
+const UII_PANEL_W = 333; // the .panel width; tree.js widens the panel from it
 
 const UII_CSS = `
 :host { all: initial; }
@@ -3411,6 +3411,34 @@ const Bounce = (() => {
 })();
 
 
+/* ================= Ask note: one line for the AI, kept with the pick ================= */
+// Typed under Identity, appended to that element's Copy ID line as "— ask: …",
+// so a pick list reads "[a — ask: make it bigger], [b — ask: same color]".
+// The same notes feed the Changes box (uiiNoteLines), so one Copy carries every
+// edit and every ask. A Map, not a WeakMap: the box walks it. Entries for
+// elements that left the page are dropped on the walk.
+const uiiNotes = new Map(); // el -> { note, info }
+
+function uiiNoteText(el) {
+  const n = uiiNotes.get(el);
+  return n ? ' — ask: ' + n.note : '';
+}
+
+function uiiSetNote(el, text, info) {
+  const t = String(text).replace(/\s+/g, ' ').trim();
+  if (t) uiiNotes.set(el, { note: t, info: info || (uiiNotes.get(el) || {}).info }); else uiiNotes.delete(el);
+}
+
+// One numbered line per element that has a note, in the order they were typed.
+function uiiNoteLines() {
+  const L = [];
+  for (const [el, n] of uiiNotes) {
+    if (!el.isConnected) { uiiNotes.delete(el); continue; }
+    if (n.info) L.push((L.length + 1) + '. ' + uiiFormatForAI(n.info, true));
+  }
+  return L;
+}
+
 /* ================= value formatting =================
    Color normalisation and the "Copy for AI" text block. */
 
@@ -3517,7 +3545,7 @@ function uiiColorLine(c) {
 //   [#edit-btn (edit.js:12 · edit.js · style.css)]
 // An element with no id, name attribute or aria-label gets its visible text in
 // front — ("Test icon")[...] — since many cells can share one selector.
-function uiiFormatForAI(info) {
+function uiiFormatForAI(info, noEdits) {
   // The selector leads: id plus classes. Then the source location, the one part
   // an AI acts on without searching. Brackets make it one paste-ready token.
   const loc = [];
@@ -3525,13 +3553,13 @@ function uiiFormatForAI(info) {
   if (info.code && info.code.length) loc.push(info.code.join(', '));
   const css = uiiCssFiles(info);
   if (css.length) loc.push(css.join(', '));
-  const edits = uiiEditsText(info.el);
+  const edits = noEdits ? '' : uiiEditsText(info.el);
   const attr = uiiState.opts.nameAttr;
   const named = info.id || (attr && info.el.getAttribute(attr)) || info.el.getAttribute('aria-label');
   const words = String(info.el.innerText || info.el.value || '').replace(/"/g, "'").split(/\s+/).filter(Boolean);
   const label = !named && words.length ? '("' + words.slice(0, 10).join(' ') + (words.length > 10 ? '…' : '') + '")' : '';
   return label + '[' + info.path + (loc.length ? ' (' + loc.join(' · ') + ')' : '') +
-    (edits ? ' — apply: ' + edits : '') + ']';
+    (edits ? ' — apply: ' + edits : '') + uiiNoteText(info.el) + ']';
 }
 
 // Multi-line block with the computed look, for when the AI must match or
@@ -4556,7 +4584,8 @@ function uiiIgnored(el) {
 /* ================= overlay, continued: controls, outlines, picks ================= */
 
 // Visible, uncovered candidates inside the viewport, capped so a 5,000-row
-// tree does not turn into 5,000 divs. The time budget truncates in document
+// tree does not turn into 5,000 divs. Candidates come from visible.js (only
+// what overlaps the viewport) when the browser can say, else every match. The time budget truncates in document
 // order, so if it ever trips, a popup late in the markup is what goes
 // unoutlined — the box count with a popup open is the check that it does not.
 function uiiControls() {
@@ -4565,7 +4594,7 @@ function uiiControls() {
   const out = [];
   if (!S.selList) return out;
   let all;
-  try { all = document.querySelectorAll(S.selList); } catch (err) { return out; }
+  try { all = uiiVisList() || document.querySelectorAll(S.selList); } catch (err) { return out; }
   const t0 = performance.now();
   const covered = uiiOcclusion();
   for (const el of all) {
@@ -4655,6 +4684,70 @@ function uiiScheduleDraw() {
   };
   const wait = (S.drawEnd || 0) + 3 * (S.drawMs || 0) - performance.now();
   if (wait > 0) { S.raf = -1; S.drawTimer = setTimeout(go, wait); } else go();
+}
+
+/* ================= overlay: the on-screen candidates, tracked by the browser =================
+   uiiControls used to ask every matching element for its rect on every draw,
+   then throw away the off-screen ones: a 5,000-row table cost 5,000 layout
+   reads per scroll for the ~30 rows anyone could see. IntersectionObserver
+   already knows which targets overlap the viewport, so it keeps a Set of them
+   and the scan walks only that. Until its first report lands (it is async),
+   or where it does not exist, uiiVisList answers null and the caller does the
+   full scan, so nothing is ever missing, only slower. */
+
+const uiiVis = { io: null, set: new Set(), ready: false };
+
+// The attributes that can turn an element into a candidate; the class, style
+// and hidden changes already reach the main observer, so these are added.
+const UII_VIS_ATTRS = ['id', 'role', 'data-ui', 'contenteditable'];
+
+function uiiVisObserve(root) {
+  const V = uiiVis;
+  if (!V.io || root.nodeType !== 1) return;
+  try {
+    if (root.matches(uiiState.selList)) V.io.observe(root);
+    for (const el of root.querySelectorAll(uiiState.selList)) V.io.observe(el);
+  } catch (err) { /* bad selector: the full scan reports nothing either */ }
+}
+
+function uiiVisStart() {
+  const V = uiiVis;
+  if (V.io || typeof IntersectionObserver === 'undefined' || !document.body) return;
+  V.io = new IntersectionObserver((list) => {
+    for (const e of list) { if (e.isIntersecting) V.set.add(e.target); else V.set.delete(e.target); }
+    V.ready = true;
+    uiiScheduleDraw();
+  });
+  uiiVisObserve(document.body);
+}
+
+// Mutation records from the main observer: new subtrees and re-attributed
+// nodes join the watch. Removed nodes report themselves as gone.
+function uiiVisFeed(records) {
+  if (!uiiVis.io) return;
+  for (const m of records) {
+    if (m.type === 'childList') for (const n of m.addedNodes || []) uiiVisObserve(n);
+    else if (m.type === 'attributes' && uiiVis.io && m.target.nodeType === 1) {
+      try { if (m.target.matches(uiiState.selList)) uiiVis.io.observe(m.target); } catch (err) { /* bad selector */ }
+    }
+  }
+}
+
+// Candidates in document order, or null to say "scan everything".
+function uiiVisList() {
+  const V = uiiVis;
+  if (!V.io || !V.ready) return null;
+  const out = [...V.set].filter((el) => el.isConnected);
+  if (out.length > uiiState.opts.maxOutlines) {
+    out.sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)); // 4 = b follows a
+  }
+  return out;
+}
+
+function uiiVisStop() {
+  const V = uiiVis;
+  if (V.io) V.io.disconnect();
+  V.io = null; V.ready = false; V.set.clear();
 }
 
 // A modal <dialog> sits in the top layer, above any z-index, and makes the rest
@@ -5004,9 +5097,9 @@ function uiiBindEvents() {
   if (uiiState.host) for (const n of UII_PANEL_STOP) uiiState.host.addEventListener(n, uiiStopAtHost);
   window.addEventListener('scroll', uiiScheduleDraw, true);
   window.addEventListener('resize', uiiScheduleDraw);
-  uiiState.mo = new MutationObserver(() => { uiiScheduleDraw(); uiiTreeTouch(); });
+  uiiState.mo = new MutationObserver((list) => { uiiVisFeed(list); uiiScheduleDraw(); uiiTreeTouch(); });
   uiiWatchTopLayer();
-  uiiState.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  uiiState.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', ...UII_VIS_ATTRS] });
 }
 
 function uiiUnbindEvents() {
@@ -5312,13 +5405,17 @@ function uiiEditCount() {
 //   style.css .grid-task-title { font-size: calc(var(--g) * 1.1) /* 14.3px */; }
 //   #grid > … > td.grid-index (grid-helpers.js:132) /* no rule yet */ { background-color: #fe0; }
 function uiiFormatChanges() {
-  const L = ['Apply these CSS changes (final values) by editing each rule in place.'
-    + ' A declaration with no marker replaces the value already in the rule;'
-    + ' /* add */ = add the line; /* new rule */ = create the rule.'
-    + ' Keep var()/calc() as written.'];
-  for (const [head, decls] of uiiChangeLines()) L.push(head + ' { ' + decls.join('; ') + '; }');
-  if (L.length === 1) return '(no changes yet)';
-  if (!uiiState.similar) L.push('Only these elements: add a more specific selector, leave the shared rules.');
+  const css = uiiChangeLines(), asks = uiiNoteLines();
+  if (!css.size && !asks.length) return '(no changes yet)';
+  const L = [];
+  if (css.size) {
+    L.push('Apply these final CSS values (/* add */ = new line, /* new rule */ = new rule; keep var()/calc()):');
+    for (const [head, decls] of css) L.push(head + ' { ' + decls.join('; ') + '; }');
+    if (!uiiState.similar) L.push('Only these elements: use a more specific selector.');
+  }
+  if (asks.length) {
+    L.push('Per element, [selector (files)] — ask:', ...asks);
+  }
   return L.join('\n');
 }
 
@@ -7865,6 +7962,24 @@ function uiiHoldPanelSize(p) {
   Object.assign(p.style, { width: r.width + 'px', height: r.height + 'px', maxHeight: 'none' });
 }
 
+/* ================= Ask row: the note's box in the panel ================= */
+// The note itself lives in inspect/asknote.js (the Copy ID line reads it).
+function uiiNoteField(info) {
+  const row = uiiEl('div', 'row', undefined, 'row-ask');
+  row.appendChild(uiiEl('span', 'k', 'Ask'));
+  const box = uiiEl('textarea', 'txt', undefined, 'ask-note');
+  box.spellcheck = false;
+  box.rows = 1;
+  box.placeholder = 'Tell the AI what to change here';
+  box.title = 'Added to this element\'s Copy ID line as "— ask: …"';
+  box.value = (uiiNotes.get(info.el) || {}).note || '';
+  box.addEventListener('input', () => { uiiSetNote(info.el, box.value, info); uiiRefreshChanges(); });
+  const val = uiiEl('span', 'v');
+  val.appendChild(box);
+  row.appendChild(val);
+  return row;
+}
+
 /* ================= panel, continued: copy buttons and rows ================= */
 
 // btn: the Copy button pressed, if any. It shows the result in its own
@@ -7966,6 +8081,7 @@ function uiiRenderPanel(info) {
   if (info.classes.length) b.appendChild(uiiRow('class', info.classes.join(' ')));
   const textRow = uiiTextContentField(info);
   if (textRow) b.appendChild(textRow);
+  b.appendChild(uiiNoteField(info));
   b.appendChild(uiiRow('Size', info.width + ' × ' + info.height + 'px · ' + info.display + ' · font ' + info.fontSize));
 
   // Where-to-edit and the matched-rule list live in the Copy buttons; the
@@ -7989,7 +8105,7 @@ function uiiRenderPanel(info) {
 // button copies what is in it, not what was last generated.
 function uiiCopyChanges() {
   const P = uiiState.panel;
-  if (!uiiEditCount()) { uiiFlash('No changes yet'); return; }
+  if (!uiiEditCount() && !uiiNoteLines().length) { uiiFlash('No changes yet'); return; }
   uiiCopy(P && P.changes ? P.changes.value : uiiFormatChanges());
 }
 
@@ -8318,6 +8434,7 @@ function uiiEnable() {
   S.on = true;
   uiiMount();
   uiiBindEvents();
+  uiiVisStart();
   uiiDrawOutlines();
   uiiScriptIndex(); // warm the script scan; never rejects (each fetch catches)
   uiiOpenAtPointer();
@@ -8337,6 +8454,7 @@ function uiiDisable() {
   uiiCloseVarList();
   uiiCloseColorPicker();
   uiiUnbindEvents();
+  uiiVisStop();
   if (S.raf) cancelAnimationFrame(S.raf);
   clearTimeout(S.drawTimer); // a redraw waiting out uiiScheduleDraw's gap
   clearTimeout(S.treeTimer); clearTimeout(S.chgTimer); // their targets go with the panel

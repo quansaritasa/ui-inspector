@@ -104,7 +104,7 @@ function uiiColorLine(c) {
 //   [#edit-btn (edit.js:12 · edit.js · style.css)]
 // An element with no id, name attribute or aria-label gets its visible text in
 // front — ("Test icon")[...] — since many cells can share one selector.
-function uiiFormatForAI(info) {
+function uiiFormatForAI(info, noEdits) {
   // The selector leads: id plus classes. Then the source location, the one part
   // an AI acts on without searching. Brackets make it one paste-ready token.
   const loc = [];
@@ -112,13 +112,13 @@ function uiiFormatForAI(info) {
   if (info.code && info.code.length) loc.push(info.code.join(', '));
   const css = uiiCssFiles(info);
   if (css.length) loc.push(css.join(', '));
-  const edits = uiiEditsText(info.el);
+  const edits = noEdits ? '' : uiiEditsText(info.el);
   const attr = uiiState.opts.nameAttr;
   const named = info.id || (attr && info.el.getAttribute(attr)) || info.el.getAttribute('aria-label');
   const words = String(info.el.innerText || info.el.value || '').replace(/"/g, "'").split(/\s+/).filter(Boolean);
   const label = !named && words.length ? '("' + words.slice(0, 10).join(' ') + (words.length > 10 ? '…' : '') + '")' : '';
   return label + '[' + info.path + (loc.length ? ' (' + loc.join(' · ') + ')' : '') +
-    (edits ? ' — apply: ' + edits : '') + ']';
+    (edits ? ' — apply: ' + edits : '') + uiiNoteText(info.el) + ']';
 }
 
 // Multi-line block with the computed look, for when the AI must match or

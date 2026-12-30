@@ -302,7 +302,13 @@ class MockElement extends MockNode {
   }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   getElementById(id) { return this.querySelector('#' + id); }
-  getBoundingClientRect() { return { ...this._rect }; }
+  getBoundingClientRect() { this.rectReads = (this.rectReads || 0) + 1; return { ...this._rect }; }
+  compareDocumentPosition(o) { // 4 = o follows this; document order by index path
+    const path = (n) => { const p = []; for (; n.parentNode; n = n.parentNode) p.unshift(n.parentNode.childNodes.indexOf(n)); return p; };
+    const a = path(this), b = path(o);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] < b[i] ? 4 : 2;
+    return a.length < b.length ? 4 : 2;
+  }
   attachShadow() {
     const sh = new MockElement('#shadow-root', this._doc);
     sh.host = this;
@@ -497,7 +503,7 @@ function createEnv(opts = {}) {
   // Expose internal helpers for white-box regression tests via an instrumented wrapper
   const instrumented = distCode.replace(
     'global.UIInspector = uiiApi;',
-    'global.UIInspector = uiiApi; global.__uii = { uiiState, uiiUndoState, uiiUndo, uiiUndoBegin, uiiUndoEnd, uiiApplyEdit, uiiResetEl, uiiResetValue, uiiSyncResetKeys, uiiResetPropsBatch, uiiAllRules, uiiVarRule, uiiVarApply, uiiVarEdits, uiiRuleDecl, uiiEditRule, uiiWins, uiiProbeAll, uiiFormatChanges, uiiSplitDecls, uiiOwnRules, uiiAnchor, uiiClasses, uiiToHex, uiiIsTransparent, uiiScriptWanted, uiiCssFiles, uiiColorField, uiiCpPair, uiiToggleVars, uiiVarsPanel, uiiSet, uiiImportVars, uiiEditCount, uiiEditsFor, uiiMatchedRules, uiiSelKey, uiiRules, uiiCachedHoverDecls, uiiRestOf, uiiSelCacheDirty, uiiSelCache, uiiTreeReveal, uiiRenderTree, uiiAtRest, uiiEffectiveBg, uiiStateBgInfo };'
+    'global.UIInspector = uiiApi; global.__uii = { uiiState, uiiUndoState, uiiUndo, uiiUndoBegin, uiiUndoEnd, uiiApplyEdit, uiiResetEl, uiiResetValue, uiiSyncResetKeys, uiiResetPropsBatch, uiiAllRules, uiiVarRule, uiiVarApply, uiiVarEdits, uiiRuleDecl, uiiEditRule, uiiWins, uiiProbeAll, uiiFormatChanges, uiiSplitDecls, uiiOwnRules, uiiAnchor, uiiClasses, uiiToHex, uiiIsTransparent, uiiScriptWanted, uiiCssFiles, uiiColorField, uiiCpPair, uiiToggleVars, uiiVarsPanel, uiiSet, uiiImportVars, uiiEditCount, uiiEditsFor, uiiMatchedRules, uiiSelKey, uiiRules, uiiCachedHoverDecls, uiiRestOf, uiiSelCacheDirty, uiiSelCache, uiiTreeReveal, uiiRenderTree, uiiAtRest, uiiEffectiveBg, uiiStateBgInfo, uiiFormatForAI, uiiNoteText, uiiSetNote, uiiNoteField, uiiNoteLines };'
   );
   vm.runInContext(instrumented, ctx, { filename: 'dist/ui-inspector.js' });
 

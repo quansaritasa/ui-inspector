@@ -63,6 +63,7 @@ function uiiEnable() {
   S.on = true;
   uiiMount();
   uiiBindEvents();
+  uiiVisStart();
   uiiDrawOutlines();
   uiiScriptIndex(); // warm the script scan; never rejects (each fetch catches)
   uiiOpenAtPointer();
@@ -82,6 +83,7 @@ function uiiDisable() {
   uiiCloseVarList();
   uiiCloseColorPicker();
   uiiUnbindEvents();
+  uiiVisStop();
   if (S.raf) cancelAnimationFrame(S.raf);
   clearTimeout(S.drawTimer); // a redraw waiting out uiiScheduleDraw's gap
   clearTimeout(S.treeTimer); clearTimeout(S.chgTimer); // their targets go with the panel

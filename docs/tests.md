@@ -83,7 +83,11 @@ Two describe titles repeat across files (CSSOM traversal; parsing, colors, SVG).
 | OVL-2 | Ignore | [`overlay.test.js`](../test/overlay/overlay.test.js) | Never selects the host and skips elements matching `ignore` selectors |
 | OVL-3 | Occlusion | [`overlay.test.js`](../test/overlay/overlay.test.js) | `isCovered` detects controls behind a fixed layer without flagging the layer itself |
 | OVL-4 | Top layer | [`overlay.test.js`](../test/overlay/overlay.test.js) | Moves the popover host into an open modal `<dialog>` and returns it on close |
+| OVL-5 | Visible set | [`visible.test.js`](../test/overlay/visible.test.js) | Scans everything until the IntersectionObserver reports, then only intersecting elements (off-screen ones are never measured) |
+| OVL-6 | Visible set | [`visible.test.js`](../test/overlay/visible.test.js) | An element leaving the viewport drops out, and nodes added later join the watch |
 | PNL-1 | Tree | [`tree.test.js`](../test/panel/tree.test.js) | Reselect moves `.on` without rebuilding the rows |
+| PNL-2 | Ask note | [`asknote.test.js`](../test/panel/asknote.test.js) | The note joins that element's Copy ID line as `— ask: …` and drops out when emptied |
+| PNL-3 | Ask note | [`asknote.test.js`](../test/panel/asknote.test.js) | Notes are listed in the Changes box next to the CSS edits, and notes of removed elements drop out |
 | SKN-1 | Contrast | [`skin.test.js`](../test/skin/skin.test.js) | Light mode tokens meet WCAG contrast |
 | SKN-2 | Contrast | [`skin.test.js`](../test/skin/skin.test.js) | Dark mode tokens meet WCAG contrast |
 | SKN-3 | Tokens | [`skin.test.js`](../test/skin/skin.test.js) | Both schemes define every token the skin CSS uses |

@@ -2,7 +2,7 @@
    Everything the inspector draws lives inside one shadow root, so host CSS
    cannot restyle the panel and this sheet cannot leak into the host. */
 
-const UII_PANEL_W = 500; // the .panel width; tree.js widens the panel from it
+const UII_PANEL_W = 333; // the .panel width; tree.js widens the panel from it
 
 const UII_CSS = `
 :host { all: initial; }

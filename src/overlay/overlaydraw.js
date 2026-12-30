@@ -1,7 +1,8 @@
 /* ================= overlay, continued: controls, outlines, picks ================= */
 
 // Visible, uncovered candidates inside the viewport, capped so a 5,000-row
-// tree does not turn into 5,000 divs. The time budget truncates in document
+// tree does not turn into 5,000 divs. Candidates come from visible.js (only
+// what overlaps the viewport) when the browser can say, else every match. The time budget truncates in document
 // order, so if it ever trips, a popup late in the markup is what goes
 // unoutlined — the box count with a popup open is the check that it does not.
 function uiiControls() {
@@ -10,7 +11,7 @@ function uiiControls() {
   const out = [];
   if (!S.selList) return out;
   let all;
-  try { all = document.querySelectorAll(S.selList); } catch (err) { return out; }
+  try { all = uiiVisList() || document.querySelectorAll(S.selList); } catch (err) { return out; }
   const t0 = performance.now();
   const covered = uiiOcclusion();
   for (const el of all) {

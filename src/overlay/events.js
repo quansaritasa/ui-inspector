@@ -180,9 +180,9 @@ function uiiBindEvents() {
   if (uiiState.host) for (const n of UII_PANEL_STOP) uiiState.host.addEventListener(n, uiiStopAtHost);
   window.addEventListener('scroll', uiiScheduleDraw, true);
   window.addEventListener('resize', uiiScheduleDraw);
-  uiiState.mo = new MutationObserver(() => { uiiScheduleDraw(); uiiTreeTouch(); });
+  uiiState.mo = new MutationObserver((list) => { uiiVisFeed(list); uiiScheduleDraw(); uiiTreeTouch(); });
   uiiWatchTopLayer();
-  uiiState.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+  uiiState.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', ...UII_VIS_ATTRS] });
 }
 
 function uiiUnbindEvents() {

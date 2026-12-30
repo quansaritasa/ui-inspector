@@ -8,6 +8,7 @@ The details panel: header, tree, rows. Part of the [source map](../README.md).
 |---|---|
 | `panel.js` | The details panel: built once per mount, re-rendered on every selection. |
 | `panelhead.js` | The header: title line and the grouped row of keys. |
+| `asknote.js` | The Ask row's box (the note itself lives in `inspect/asknote.js`). |
 | `panelrows.js` | Copy buttons, Changes box, Match-last control, and body rows, continuing `panel.js`. |
 | `tree.js` | The DOM tree column left of the panel. |
 

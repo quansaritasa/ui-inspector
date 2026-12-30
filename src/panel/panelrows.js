@@ -99,6 +99,7 @@ function uiiRenderPanel(info) {
   if (info.classes.length) b.appendChild(uiiRow('class', info.classes.join(' ')));
   const textRow = uiiTextContentField(info);
   if (textRow) b.appendChild(textRow);
+  b.appendChild(uiiNoteField(info));
   b.appendChild(uiiRow('Size', info.width + ' × ' + info.height + 'px · ' + info.display + ' · font ' + info.fontSize));
 
   // Where-to-edit and the matched-rule list live in the Copy buttons; the
@@ -122,7 +123,7 @@ function uiiRenderPanel(info) {
 // button copies what is in it, not what was last generated.
 function uiiCopyChanges() {
   const P = uiiState.panel;
-  if (!uiiEditCount()) { uiiFlash('No changes yet'); return; }
+  if (!uiiEditCount() && !uiiNoteLines().length) { uiiFlash('No changes yet'); return; }
   uiiCopy(P && P.changes ? P.changes.value : uiiFormatChanges());
 }
 

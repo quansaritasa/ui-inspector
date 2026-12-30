@@ -8,6 +8,7 @@ Reading facts: element data, stylesheet lookups, "Copy for AI" text. Part of the
 |---|---|
 | `atrest.js` | The `:hover`/`:active` rules that paint a background, read once per collect. |
 | `cssvars.js` | Stylesheet lookups: which custom property and which selectors set a value. |
+| `asknote.js` | The per-element Ask notes: the `— ask: …` suffix for the Copy ID line and the numbered list the Changes box shows. |
 | `format.js` | Value formatting: color normalisation, border inspection, "Copy for AI" and details text. |
 | `inspect.js` | Turns one DOM element into the plain facts object the panel renders. |
 | `matchstyle.js` | "Match the last pick": props that differ between picked elements. |

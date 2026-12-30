@@ -58,13 +58,17 @@ function uiiEditCount() {
 //   style.css .grid-task-title { font-size: calc(var(--g) * 1.1) /* 14.3px */; }
 //   #grid > … > td.grid-index (grid-helpers.js:132) /* no rule yet */ { background-color: #fe0; }
 function uiiFormatChanges() {
-  const L = ['Apply these CSS changes (final values) by editing each rule in place.'
-    + ' A declaration with no marker replaces the value already in the rule;'
-    + ' /* add */ = add the line; /* new rule */ = create the rule.'
-    + ' Keep var()/calc() as written.'];
-  for (const [head, decls] of uiiChangeLines()) L.push(head + ' { ' + decls.join('; ') + '; }');
-  if (L.length === 1) return '(no changes yet)';
-  if (!uiiState.similar) L.push('Only these elements: add a more specific selector, leave the shared rules.');
+  const css = uiiChangeLines(), asks = uiiNoteLines();
+  if (!css.size && !asks.length) return '(no changes yet)';
+  const L = [];
+  if (css.size) {
+    L.push('Apply these final CSS values (/* add */ = new line, /* new rule */ = new rule; keep var()/calc()):');
+    for (const [head, decls] of css) L.push(head + ' { ' + decls.join('; ') + '; }');
+    if (!uiiState.similar) L.push('Only these elements: use a more specific selector.');
+  }
+  if (asks.length) {
+    L.push('Per element, [selector (files)] — ask:', ...asks);
+  }
   return L.join('\n');
 }
 

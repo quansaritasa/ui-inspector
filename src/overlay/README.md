@@ -10,6 +10,7 @@ What is drawn over the page: host, outlines, spacing, top layer, events. Part of
 | `occlusion.js` | Is a fixed layer painting over the element? Asked once per scan. |
 | `overlay.js` | The `data-uii` host, its shadow root, outlines and the hover box. |
 | `overlaydraw.js` | Controls, outlines and picks, continuing `overlay.js`. |
+| `visible.js` | On-screen candidates kept by an IntersectionObserver, so a draw scans what is visible, not every match; full scan until it reports or without it. |
 | `spacing.js` | Padding (green) and margin (orange) bands for the pinned element. |
 | `toast.js` | `uiiFlash`: a short message in the badge. |
 | `toplayer.js` | Keeps the host above a modal `<dialog>` in the top layer. |
