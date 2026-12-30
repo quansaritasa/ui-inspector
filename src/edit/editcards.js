@@ -91,6 +91,7 @@ function uiiPair(...fields) {
 function uiiRenderEditRows(body, info) {
   uiiCloseVarList(); // its fields are about to be replaced
   uiiCloseColorPicker();
+  uiiPrimeDecls(info); // one restyle settles every field's rule, not one per field
   const num = (label, props) => uiiNumSlot(info, label, props);
   body.append(
     uiiColorCard(info),

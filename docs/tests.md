@@ -56,6 +56,10 @@ Two describe titles repeat across files (CSSOM traversal; parsing, colors, SVG).
 | EDT-5 | Undo | [`undo.test.js`](../test/edit/undo.test.js) | Undoes several edits cleanly without TypeError and prunes emptied edits |
 | EDT-6 | Undo | [`undo.test.js`](../test/edit/undo.test.js) | Forgets undo steps for edited child elements (`e.kids`) |
 | EDT-7 | Reset | [`undo.test.js`](../test/edit/undo.test.js) | Per-field reset is enabled and works when the text edit landed on a child |
+| EDT-8 | Batch probe | [`batchprobe.test.js`](../test/edit/batchprobe.test.js) | Finds the same winning rule for every field as probing each field alone |
+| EDT-9 | Batch probe | [`batchprobe.test.js`](../test/edit/batchprobe.test.js) | Settles every contested field in a couple of element reads and puts the rules back |
+| EDT-10 | Batch probe | [`batchprobe.test.js`](../test/edit/batchprobe.test.js) | Keeps an inline value on the element through the probe |
+| EDT-11 | Batch probe | [`batchprobe.test.js`](../test/edit/batchprobe.test.js) | Probes a parent and its text child in one pass without mixing their answers |
 | INS-1 | CSSOM walk | [`cssvars.test.js`](../test/inspect/cssvars.test.js) | Skips inactive `@media` and disabled sheets so `uiiVarRule` targets the active rule |
 | INS-2 | CSSOM walk | [`cssvars.test.js`](../test/inspect/cssvars.test.js) | Walks `@import` rules, CSS Nesting and `adoptedStyleSheets` |
 | INS-3 | Declaration split | [`cssvars.test.js`](../test/inspect/cssvars.test.js) | Splits declarations without breaking `data:` URIs or comments |

@@ -10,6 +10,7 @@ Live editing of styles, text, variables and states. Part of the [source map](../
 | `editcards.js` | Shared field chrome, reset key, shorthand table, paired-field sync, and `uiiRenderEditRows`. |
 | `editcascade.js` | What the page draws: the winning rule vs losing rules for a property. |
 | `editprobe.js` | Rule lookups and probes: the matched rule that really sets a property. |
+| `editbatch.js` | The same probe for every panel field at once: one page restyle per pin instead of one per field. |
 | `editquery.js` | Read side of edits: per-element lookups, edit counts, and change-list formatting. |
 | `editreset.js` | Batch resets of several props on one or more elements. |
 | `editrows.js` | Edit state: per-element original style, typed value and computed value before. |
