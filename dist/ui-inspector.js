@@ -5815,6 +5815,254 @@ function uiiPickProbe(prop, before) {
   return '1234.5px';
 }
 
+/* ================= specificity of one complex selector =================
+   (ids, classes / attributes / pseudo-classes, types / pseudo-elements) as one
+   comparable number. :is() / :not() / :has() count their most specific
+   argument, :where() counts nothing, :nth-child(… of S) adds S. -1 when the
+   selector is out of reach (escapes, nesting `&`, namespaces, shadow pseudos):
+   the caller then probes instead. */
+
+const UII_SPEC_MAX_ARG = new Set(['is', 'matches', '-webkit-any', '-moz-any', 'not', 'has']);
+const UII_SPEC_HARD = new Set(['host', 'host-context', 'slotted', 'global', 'scope', 'part']);
+const UII_SPEC_LEGACY_EL = new Set(['before', 'after', 'first-line', 'first-letter']);
+
+function uiiSpecOf(sel) {
+  const s = uiiSpecParse(String(sel || ''));
+  return s ? s[0] * 1e6 + s[1] * 1e3 + s[2] : -1;
+}
+
+// The selector list inside a functional pseudo, split at its own commas.
+function uiiSpecArgs(t) {
+  const out = [];
+  let depth = 0, start = 0, q = '';
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) { if (ch === q) q = ''; continue; }
+    if (ch === '"' || ch === "'") q = ch;
+    else if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (ch === ',' && !depth) { out.push(t.slice(start, i)); start = i + 1; }
+  }
+  out.push(t.slice(start));
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+// The most specific of a selector list, or null when any part is out of reach.
+function uiiSpecMax(list) {
+  let best = [0, 0, 0];
+  for (const a of uiiSpecArgs(list)) {
+    const s = uiiSpecParse(a);
+    if (!s) return null;
+    if (s[0] > best[0] || (s[0] === best[0] && (s[1] > best[1] || (s[1] === best[1] && s[2] > best[2])))) best = s;
+  }
+  return best;
+}
+
+// Index just past the bracket that closes the one at i.
+function uiiSpecClose(t, i, open, close) {
+  let depth = 0, q = '';
+  for (; i < t.length; i++) {
+    const ch = t[i];
+    if (q) { if (ch === q) q = ''; continue; }
+    if (ch === '"' || ch === "'") q = ch;
+    else if (ch === open) depth++;
+    else if (ch === close && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+function uiiSpecParse(t) {
+  const n = [0, 0, 0], add = (s) => { n[0] += s[0]; n[1] += s[1]; n[2] += s[2]; };
+  const ident = (i) => { const m = /^-?[\w-]*/.exec(t.slice(i)); return m ? m[0] : ''; };
+  for (let i = 0; i < t.length;) {
+    const ch = t[i];
+    if (ch === '\\' || ch === '&' || ch === '|') return null;
+    if (ch === '[') { const j = uiiSpecClose(t, i, '[', ']'); if (j < 0) return null; n[1]++; i = j; continue; }
+    if (ch === '#' || ch === '.') { const id = ident(i + 1); if (!id) return null; n[ch === '#' ? 0 : 1]++; i += 1 + id.length; continue; }
+    if (ch === ':') {
+      const el = t[i + 1] === ':', at = i + (el ? 2 : 1), name = ident(at).toLowerCase();
+      if (!name) return null;
+      let j = at + name.length, arg = null;
+      if (t[j] === '(') { const k = uiiSpecClose(t, j, '(', ')'); if (k < 0) return null; arg = t.slice(j + 1, k - 1); j = k; }
+      i = j;
+      if (UII_SPEC_HARD.has(name)) return null;
+      if (el || UII_SPEC_LEGACY_EL.has(name)) { n[2]++; continue; }
+      if (name === 'where') continue;
+      if (UII_SPEC_MAX_ARG.has(name)) { const s = uiiSpecMax(arg || ''); if (!s) return null; add(s); continue; }
+      n[1]++;
+      if (/^nth-(last-)?child$/.test(name) && arg && /\sof\s/i.test(arg)) {
+        const s = uiiSpecMax(arg.slice(arg.search(/\sof\s/i) + 4));
+        if (!s) return null;
+        add(s);
+      }
+      continue;
+    }
+    if (/[a-zA-Z_]/.test(ch) || ch === '-' || ch.charCodeAt(0) > 127) { const id = ident(i) || ch; n[2]++; i += id.length; continue; }
+    i++; // *, combinators, whitespace
+  }
+  return n;
+}
+
+/* ================= cascade: the winning rule, worked out instead of probed =================
+   Probing (editprobe.js) writes sentinels into live rules, and every write
+   restyles the whole page; reading a size in that state also lays it out with
+   the sentinels, which can move a scrolled chat. Most rules can be ranked
+   instead: !important, then @layer order, then specificity, then sheet order.
+   Anything this cannot rank with certainty (a selector uiiSpecOf gives up on,
+   nested rules, @scope / @container, shadow sheets, anonymous layers, a
+   shorthand another rule splits, a winner that says revert) answers
+   undefined and the probe decides, as before. */
+
+const uiiShortCache = new Map();
+let uiiLayerReg = null; // { all, n, order: Map(full layer name -> rank among its siblings) }
+
+// The longhands a shorthand sets ([] for a longhand), read off a detached
+// element, so nothing on the page restyles.
+function uiiLonghands(prop) {
+  if (!uiiShortCache.has(prop)) {
+    const st = document.createElement('div').style;
+    st.setProperty(prop, 'inherit');
+    uiiShortCache.set(prop, st.length > 1 ? [...Array(st.length).keys()].map((i) => st[i]) : []);
+  }
+  return uiiShortCache.get(prop);
+}
+
+// Every @layer name in the order the page first declares it, ranked among its siblings.
+function uiiLayerOrder() {
+  const sheets = [...document.styleSheets, ...(document.adoptedStyleSheets || [])];
+  const all = uiiState.info ? uiiState.info.all : uiiState.all; // a new rule list means the sheets changed
+  if (uiiLayerReg && uiiLayerReg.all === all && uiiLayerReg.n === sheets.length) return uiiLayerReg.order;
+  const order = new Map(), kids = new Map();
+  const reg = (full) => {
+    const parts = full.split('.');
+    for (let i = 1; i <= parts.length; i++) {
+      const name = parts.slice(0, i).join('.'), up = parts.slice(0, i - 1).join('.');
+      if (!order.has(name)) { order.set(name, kids.get(up) || 0); kids.set(up, (kids.get(up) || 0) + 1); }
+    }
+  };
+  const walk = (rules, pre) => {
+    for (const r of rules) {
+      if (typeof CSSImportRule !== 'undefined' && r instanceof CSSImportRule) {
+        let sub = null, inner = pre;
+        if (r.layerName) { reg(pre + r.layerName); inner = pre + r.layerName + '.'; }
+        try { sub = r.styleSheet && r.styleSheet.cssRules; } catch (e) { sub = null; }
+        if (sub) walk(sub, inner);
+      } else if (typeof CSSLayerStatementRule !== 'undefined' && r instanceof CSSLayerStatementRule) {
+        for (const n of r.nameList) reg(pre + n);
+      } else if (typeof CSSLayerBlockRule !== 'undefined' && r instanceof CSSLayerBlockRule) {
+        if (!r.name) continue; // anonymous: its rules answer undefined anyway
+        reg(pre + r.name);
+        walk(r.cssRules, pre + r.name + '.');
+      } else if (r.cssRules && !(r.style && r.selectorText)) walk(r.cssRules, pre);
+    }
+  };
+  for (const sh of sheets) {
+    let rules = null;
+    try { rules = sh.cssRules; } catch (e) { rules = null; }
+    if (rules) walk(rules, '');
+  }
+  uiiLayerReg = { all, n: sheets.length, order };
+  return order;
+}
+
+// The rule's layer as ranks from the outside in, ending in Infinity (its own
+// unlayered part), or null when its place in the cascade is out of reach.
+function uiiLayerPath(style) {
+  const rule = style && style.parentRule;
+  if (!rule) return null;
+  const names = [];
+  for (let p = rule.parentRule; p; p = p.parentRule) {
+    if (typeof CSSLayerBlockRule !== 'undefined' && p instanceof CSSLayerBlockRule) { if (!p.name) return null; names.unshift(p.name); }
+    else if (!((typeof CSSMediaRule !== 'undefined' && p instanceof CSSMediaRule) || (typeof CSSSupportsRule !== 'undefined' && p instanceof CSSSupportsRule))) return null;
+  }
+  let sh = rule.parentStyleSheet;
+  for (; sh && sh.ownerRule; sh = sh.ownerRule.parentStyleSheet) {
+    const ln = sh.ownerRule.layerName; // @import … layer(x): the whole sheet sits in x
+    if (ln === '') return null;
+    if (ln) names.unshift(ln);
+  }
+  if (!sh) return null;
+  const node = sh.ownerNode;
+  if (node ? node.getRootNode() !== document : !(document.adoptedStyleSheets || []).includes(sh)) return null;
+  if (!names.length) return [Infinity];
+  const order = uiiLayerOrder(), path = [];
+  let full = '';
+  for (const part of names.join('.').split('.')) {
+    full = full ? full + '.' + part : part;
+    if (!order.has(full)) return null;
+    path.push(order.get(full));
+  }
+  path.push(Infinity);
+  return path;
+}
+
+function uiiPathCmp(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = i < a.length ? a[i] : -1, y = i < b.length ? b[i] : -1;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+// The declaration in style that sets longhand l: l itself, or a shorthand
+// over it (found by name too, since `border: var(--x)` leaves the longhands
+// reading empty). '' when the rule does not touch l.
+const uiiDeclNames = new WeakMap();
+function uiiCovering(style, l) {
+  if (style.getPropertyValue(l)) return l;
+  const text = style.cssText;
+  let c = uiiDeclNames.get(style);
+  if (!c || c.text !== text) uiiDeclNames.set(style, (c = { text, names: [...text.matchAll(/(?:^|;)\s*([\w-]+)\s*:/g)].map((m) => m[1].toLowerCase()) }));
+  return c.names.find((n) => !n.startsWith('--') && uiiLonghands(n).includes(l)) || '';
+}
+
+// The rule that wins longhand l among el's rules, null when nothing it can
+// name does (a universal rule, or every rule reverted away), undefined when
+// the order is out of reach.
+function uiiWinnerOf(el, l) {
+  const keys = [];
+  for (const r of uiiRulesOf(el)) {
+    const name = r.style && uiiCovering(r.style, l);
+    if (!name) continue;
+    const spec = uiiSpecOf(r.selector), path = spec < 0 ? null : uiiLayerPath(r.style);
+    if (!path) return undefined;
+    const imp = (uiiDeclPriority(r.style, l) || r.style.getPropertyPriority(name)) === 'important';
+    keys.push({ r, name, imp, path, spec, i: keys.length });
+  }
+  for (let left = keys; left.length;) {
+    const bk = left.reduce((b, k) => (uiiOutranks(k, b) ? k : b));
+    const v = bk.r.style.getPropertyValue(bk.name).trim().toLowerCase();
+    if (v === 'revert-layer' && !bk.imp) { left = left.filter((k) => uiiPathCmp(k.path, bk.path)); continue; } // the layers under it decide
+    if (v === 'revert' || v === 'revert-layer') return undefined; // back to the browser's own styles: probe
+    return uiiLastSeg(bk.r.selector) === '*' ? null : bk.r;
+  }
+  return null;
+}
+
+// What the probe would answer, worked out: sets are the matched rules of el
+// that declare prop, in sheet order. The winning one; for a shorthand whose
+// longhands are won by different rules, the last in sheet order that wins any
+// of them. null when none of sets wins, undefined when the probe must decide.
+function uiiCascadeWin(el, prop, sets) {
+  if (!sets.length) return undefined;
+  const longs = uiiLonghands(prop), won = new Set();
+  for (const l of longs.length ? longs : [prop]) {
+    const w = uiiWinnerOf(el, l);
+    if (w === undefined) return undefined;
+    if (w) won.add(w.style); // by style: unpinned, uiiRulesOf builds fresh entries per call
+  }
+  for (let i = sets.length - 1; i >= 0; i--) if (won.has(sets[i].style) && uiiLastSeg(sets[i].selector) !== '*') return sets[i];
+  return null;
+}
+
+function uiiOutranks(k, o) {
+  if (k.imp !== o.imp) return k.imp;
+  const c = uiiPathCmp(k.path, o.path);
+  if (c) return k.imp ? c < 0 : c > 0; // !important turns the layer order around
+  if (k.spec !== o.spec) return k.spec > o.spec;
+  return k.i > o.i;
+}
+
 /* ================= editvar, continued: rule lookups and probes ================= */
 
 // {file, selector, value, style} of the matched rule that really sets `prop`
@@ -5851,6 +6099,8 @@ function uiiFindDecl(el, prop) {
   const cands = sets.filter((r) => uiiLastSeg(r.selector) !== '*').reverse();
   const out = (r) => ({ file: r.file.split('/').pop(), selector: r.selector, value: uiiDeclOrShort(r.style, prop), style: r.style });
   if (sure) return out(cands[0]);
+  const won = uiiCascadeWin(el, prop, sets); // ranked without touching the sheets when it can be
+  if (won !== undefined) return won && out(won);
   const w = cands.length > 1 ? uiiProbeAll(el, prop, cands) : null;
   if (w) return out(w);
   if (w === false) return null;
@@ -5890,6 +6140,7 @@ function uiiProbeAll(el, prop, cands) {
   const iv = el.style.getPropertyValue(prop), ip = el.style.getPropertyPriority(prop);
   const texts = cands.map((r) => r.style.cssText);
   let before, got;
+  const keep = uiiScrollKeep(el);
   try {
     if (iv) el.style.removeProperty(prop);
     before = getComputedStyle(el).getPropertyValue(prop);
@@ -5898,6 +6149,7 @@ function uiiProbeAll(el, prop, cands) {
   } finally {
     cands.forEach((r, i) => { r.style.cssText = texts[i]; });
     if (iv) el.style.setProperty(prop, iv, ip);
+    keep();
   }
   const i = want.indexOf(got);
   return i >= 0 ? cands[i] : got === before ? false : null;
@@ -5908,7 +6160,7 @@ function uiiProbeAll(el, prop, cands) {
 // value is lifted meanwhile, or it would always win).
 function uiiWins(el, prop, style) {
   const iv = el.style.getPropertyValue(prop), ip = el.style.getPropertyPriority(prop);
-  const text = style.cssText;
+  const text = style.cssText, keep = uiiScrollKeep(el);
   try {
     if (iv) el.style.removeProperty(prop);
     const before = getComputedStyle(el).getPropertyValue(prop);
@@ -5924,7 +6176,19 @@ function uiiWins(el, prop, style) {
   } finally {
     style.cssText = text;
     if (iv) el.style.setProperty(prop, iv, ip);
+    keep();
   }
+}
+
+// A sentinel width or padding lays the page out at that size when a value is
+// read: a long chat reflows shorter and its scroller clamps scrollTop, which
+// stays put once the rules are back. Note every scrolled ancestor before the
+// sentinels go in; the returned function puts them back after.
+function uiiScrollKeep(el) {
+  const saved = [], se = document.scrollingElement;
+  for (let n = el && el.parentElement; n; n = n.parentElement) if (n.scrollTop || n.scrollLeft) saved.push([n, n.scrollTop, n.scrollLeft]);
+  if (se && (se.scrollTop || se.scrollLeft) && !saved.some((s) => s[0] === se)) saved.push([se, se.scrollTop, se.scrollLeft]);
+  return () => { for (const [n, t, l] of saved) if (n.scrollTop !== t || n.scrollLeft !== l) { n.scrollTop = t; n.scrollLeft = l; } };
 }
 
 /* ================= editprobe, batched: a few restyles for every field =================
@@ -5964,6 +6228,8 @@ function uiiBatchPlan(el, prop, idx) {
   const cands = sets.filter((r) => uiiLastSeg(r.selector) !== '*').reverse();
   if (sets.length === 1 && !sets[0].cond && cands.length) return { done: cands[0] };
   if (!cands.length) return { done: null };
+  const won = uiiCascadeWin(el, prop, sets);
+  if (won !== undefined) return { done: won };
   if (cands.length > 200) return null;
   const vals = cands.map((r) => uiiProbeVal(prop, idx(r.style)));
   return vals.includes(null) ? null : { cands, vals };
@@ -6007,7 +6273,7 @@ function uiiBatchProbe(els, passes) {
   const out = (r, prop) => r && { file: r.file.split('/').pop(), selector: r.selector, value: uiiDeclOrShort(r.style, prop), style: r.style };
   const runs = passes.map((props) => uiiBatchJobs(els, props, cacheOf, out)).filter((run) => run.length);
   if (!runs.length) return;
-  const jobs = runs.flat(), lifted = [];
+  const jobs = runs.flat(), lifted = [], keep = uiiScrollKeep(els[0]);
   try {
     for (const j of jobs) {
       const iv = j.el.style.getPropertyValue(j.prop);
@@ -6018,6 +6284,7 @@ function uiiBatchProbe(els, passes) {
     for (const run of runs) uiiBatchPass(run);
   } finally {
     for (const [el, prop, v, p] of lifted) el.style.setProperty(prop, v, p);
+    keep();
   }
   for (const run of runs) {
     for (const j of run) {

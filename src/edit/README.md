@@ -16,6 +16,7 @@ Live editing of styles, text, variables and states. Part of the [source map](../
 | `editrows.js` | Edit state: per-element original style, typed value and computed value before. |
 | `editrules.js` | "Apply to similar": rewrite the matching CSS rule in memory. |
 | `edittext.js` | Text edits follow to every element that draws the text. |
+| `cascade/` | The rule that wins a property, ranked without writing to the sheets: [README](cascade/README.md). |
 | `number/` | Number fields and design-tool field cards: [README](number/README.md). |
 | `color/` | Color picker and color fields: [README](color/README.md). |
 | `vars/` | Variables, declarations, states, own and inherited props: [README](vars/README.md). |

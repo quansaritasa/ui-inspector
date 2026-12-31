@@ -15,3 +15,8 @@ Tests for `src/edit/`. One row per runtime test; Ids are `EDT-<n>`. Run: `node -
 | EDT-9 | Batch probe | `batchprobe.test.js` | Settles every contested field in a couple of element reads and puts the rules back |
 | EDT-10 | Batch probe | `batchprobe.test.js` | Keeps an inline value on the element through the probe |
 | EDT-11 | Batch probe | `batchprobe.test.js` | Probes a parent and its text child in one pass without mixing their answers |
+| EDT-12 | Cascade | `cascade.test.js` | Scores selector specificity with `:is()` / `:not()` / `:where()` and gives up on escapes, nesting and `:host` |
+| EDT-13 | Cascade | `cascade.test.js` | Picks the winning rule by specificity, sheet order and `!important` without writing to the sheets |
+| EDT-14 | Cascade | `cascade.test.js` | Ranks unlayered rules over `@layer` ones and turns that around for `!important` |
+| EDT-15 | Cascade | `cascade.test.js` | Names nothing when a universal rule wins and leaves `revert` to the probe |
+| EDT-16 | Cascade | `cascade.test.js` | Puts a scrolled ancestor back where it was after a probe moved it |

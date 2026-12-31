@@ -34,6 +34,8 @@ function uiiFindDecl(el, prop) {
   const cands = sets.filter((r) => uiiLastSeg(r.selector) !== '*').reverse();
   const out = (r) => ({ file: r.file.split('/').pop(), selector: r.selector, value: uiiDeclOrShort(r.style, prop), style: r.style });
   if (sure) return out(cands[0]);
+  const won = uiiCascadeWin(el, prop, sets); // ranked without touching the sheets when it can be
+  if (won !== undefined) return won && out(won);
   const w = cands.length > 1 ? uiiProbeAll(el, prop, cands) : null;
   if (w) return out(w);
   if (w === false) return null;
@@ -73,6 +75,7 @@ function uiiProbeAll(el, prop, cands) {
   const iv = el.style.getPropertyValue(prop), ip = el.style.getPropertyPriority(prop);
   const texts = cands.map((r) => r.style.cssText);
   let before, got;
+  const keep = uiiScrollKeep(el);
   try {
     if (iv) el.style.removeProperty(prop);
     before = getComputedStyle(el).getPropertyValue(prop);
@@ -81,6 +84,7 @@ function uiiProbeAll(el, prop, cands) {
   } finally {
     cands.forEach((r, i) => { r.style.cssText = texts[i]; });
     if (iv) el.style.setProperty(prop, iv, ip);
+    keep();
   }
   const i = want.indexOf(got);
   return i >= 0 ? cands[i] : got === before ? false : null;
@@ -91,7 +95,7 @@ function uiiProbeAll(el, prop, cands) {
 // value is lifted meanwhile, or it would always win).
 function uiiWins(el, prop, style) {
   const iv = el.style.getPropertyValue(prop), ip = el.style.getPropertyPriority(prop);
-  const text = style.cssText;
+  const text = style.cssText, keep = uiiScrollKeep(el);
   try {
     if (iv) el.style.removeProperty(prop);
     const before = getComputedStyle(el).getPropertyValue(prop);
@@ -107,5 +111,17 @@ function uiiWins(el, prop, style) {
   } finally {
     style.cssText = text;
     if (iv) el.style.setProperty(prop, iv, ip);
+    keep();
   }
+}
+
+// A sentinel width or padding lays the page out at that size when a value is
+// read: a long chat reflows shorter and its scroller clamps scrollTop, which
+// stays put once the rules are back. Note every scrolled ancestor before the
+// sentinels go in; the returned function puts them back after.
+function uiiScrollKeep(el) {
+  const saved = [], se = document.scrollingElement;
+  for (let n = el && el.parentElement; n; n = n.parentElement) if (n.scrollTop || n.scrollLeft) saved.push([n, n.scrollTop, n.scrollLeft]);
+  if (se && (se.scrollTop || se.scrollLeft) && !saved.some((s) => s[0] === se)) saved.push([se, se.scrollTop, se.scrollLeft]);
+  return () => { for (const [n, t, l] of saved) if (n.scrollTop !== t || n.scrollLeft !== l) { n.scrollTop = t; n.scrollLeft = l; } };
 }

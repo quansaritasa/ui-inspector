@@ -35,6 +35,8 @@ function uiiBatchPlan(el, prop, idx) {
   const cands = sets.filter((r) => uiiLastSeg(r.selector) !== '*').reverse();
   if (sets.length === 1 && !sets[0].cond && cands.length) return { done: cands[0] };
   if (!cands.length) return { done: null };
+  const won = uiiCascadeWin(el, prop, sets);
+  if (won !== undefined) return { done: won };
   if (cands.length > 200) return null;
   const vals = cands.map((r) => uiiProbeVal(prop, idx(r.style)));
   return vals.includes(null) ? null : { cands, vals };
@@ -78,7 +80,7 @@ function uiiBatchProbe(els, passes) {
   const out = (r, prop) => r && { file: r.file.split('/').pop(), selector: r.selector, value: uiiDeclOrShort(r.style, prop), style: r.style };
   const runs = passes.map((props) => uiiBatchJobs(els, props, cacheOf, out)).filter((run) => run.length);
   if (!runs.length) return;
-  const jobs = runs.flat(), lifted = [];
+  const jobs = runs.flat(), lifted = [], keep = uiiScrollKeep(els[0]);
   try {
     for (const j of jobs) {
       const iv = j.el.style.getPropertyValue(j.prop);
@@ -89,6 +91,7 @@ function uiiBatchProbe(els, passes) {
     for (const run of runs) uiiBatchPass(run);
   } finally {
     for (const [el, prop, v, p] of lifted) el.style.setProperty(prop, v, p);
+    keep();
   }
   for (const run of runs) {
     for (const j of run) {

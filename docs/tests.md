@@ -60,6 +60,11 @@ Two describe titles repeat across files (CSSOM traversal; parsing, colors, SVG).
 | EDT-9 | Batch probe | [`batchprobe.test.js`](../test/edit/batchprobe.test.js) | Settles every contested field in a couple of element reads and puts the rules back |
 | EDT-10 | Batch probe | [`batchprobe.test.js`](../test/edit/batchprobe.test.js) | Keeps an inline value on the element through the probe |
 | EDT-11 | Batch probe | [`batchprobe.test.js`](../test/edit/batchprobe.test.js) | Probes a parent and its text child in one pass without mixing their answers |
+| EDT-12 | Cascade | [`cascade.test.js`](../test/edit/cascade.test.js) | Scores selector specificity with `:is()` / `:not()` / `:where()` and gives up on escapes, nesting and `:host` |
+| EDT-13 | Cascade | [`cascade.test.js`](../test/edit/cascade.test.js) | Picks the winning rule by specificity, sheet order and `!important` without writing to the sheets |
+| EDT-14 | Cascade | [`cascade.test.js`](../test/edit/cascade.test.js) | Ranks unlayered rules over `@layer` ones and turns that around for `!important` |
+| EDT-15 | Cascade | [`cascade.test.js`](../test/edit/cascade.test.js) | Names nothing when a universal rule wins and leaves `revert` to the probe |
+| EDT-16 | Cascade | [`cascade.test.js`](../test/edit/cascade.test.js) | Puts a scrolled ancestor back where it was after a probe moved it |
 | INS-1 | CSSOM walk | [`cssvars.test.js`](../test/inspect/cssvars.test.js) | Skips inactive `@media` and disabled sheets so `uiiVarRule` targets the active rule |
 | INS-2 | CSSOM walk | [`cssvars.test.js`](../test/inspect/cssvars.test.js) | Walks `@import` rules, CSS Nesting and `adoptedStyleSheets` |
 | INS-3 | Declaration split | [`cssvars.test.js`](../test/inspect/cssvars.test.js) | Splits declarations without breaking `data:` URIs or comments |
