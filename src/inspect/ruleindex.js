@@ -56,7 +56,22 @@ function uiiRuleIndex(all) {
 
 // Rules whose selector matches el, in sheet order. Selector lists are split so
 // the reported selector is the one that actually matched.
+// Kept across clicks: the same ancestors (body, #app, panels) come up on every
+// pick, and matching them again was most of a click. An entry holds while `all`
+// (the flattened sheet list) is the same object and uiiRulesEpoch has not moved;
+// the overlay's MutationObserver moves the epoch on any DOM or class/style change.
+let uiiRulesEpoch = 0;
+const uiiMatchedMemo = new WeakMap(); // el -> { all, epoch, out }
+
 function uiiMatchedRules(el, all) {
+  const m = uiiMatchedMemo.get(el);
+  if (m && m.all === all && m.epoch === uiiRulesEpoch) return m.out;
+  const out = uiiMatchedRulesFresh(el, all);
+  uiiMatchedMemo.set(el, { all, epoch: uiiRulesEpoch, out });
+  return out;
+}
+
+function uiiMatchedRulesFresh(el, all) {
   const ix = uiiRuleIndex(all);
   const want = new Set();
   const add = (k) => { const l = ix.buckets.get(k); if (l) for (const i of l) want.add(i); };

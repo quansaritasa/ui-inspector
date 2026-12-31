@@ -121,6 +121,10 @@ function uiiSelect(el, keep) {
   const S = uiiState;
   S.selected = el;
   uiiDrawSpacing(el); // the bands belong to the click, not to the next frame
+  // Drawn before the panel is rebuilt: after it, the box's rect read would force
+  // a layout of everything the panel just wrote (about 12 ms on a click).
+  let pick = null;
+  if (!keep) { pick = { el, ready: null, bounce: true }; S.picks = [pick]; S.pickSeq++; uiiDrawPicks(); } // seq++: a pending Shift copy is stale now
   const info = uiiCollect(el);
   S.info = info;
   uiiRenderPanel(info);
@@ -128,7 +132,7 @@ function uiiSelect(el, keep) {
   // buttons read info.code when pressed. Resolves to info once it is set;
   // a failed scan just leaves the line without script files.
   const ready = uiiCodeFiles(info).then((files) => { info.code = files; }, () => {}).then(() => info);
-  if (!keep) { S.picks = [{ el, ready, bounce: true }]; S.pickSeq++; uiiDrawPicks(); } // seq++: a pending Shift copy is stale now
+  if (pick) pick.ready = ready;
   return ready;
 }
 
@@ -180,7 +184,7 @@ function uiiBindEvents() {
   if (uiiState.host) for (const n of UII_PANEL_STOP) uiiState.host.addEventListener(n, uiiStopAtHost);
   window.addEventListener('scroll', uiiScheduleDraw, true);
   window.addEventListener('resize', uiiScheduleDraw);
-  uiiState.mo = new MutationObserver((list) => { uiiVisFeed(list); uiiScheduleDraw(); uiiTreeTouch(); });
+  uiiState.mo = new MutationObserver((list) => { uiiRulesEpoch++; uiiVisFeed(list); uiiScheduleDraw(); uiiTreeTouch(); });
   uiiWatchTopLayer();
   uiiState.mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', ...UII_VIS_ATTRS] });
 }
